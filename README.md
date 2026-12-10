@@ -59,26 +59,17 @@ Here is what powers AlgoVerse, explained in simple terms:
 - **Node.js 20+** (includes `npm`)
 - **Python 3.10+** (**Python 3.12** recommended)
 
-### Option 1: Quick Start (Windows PowerShell)
+### Option 1: One-Click Quick Start (Windows)
 
-1. **Clone the repository and open the folder:**
+1. **Clone the repository:**
    ```powershell
    git clone https://github.com/asbahkhan67-ctrl/AlgoVerse-.git
-   cd AlgoVerse-
    ```
 
-2. **Install frontend packages (first time only):**
-   ```powershell
-   cd frontend
-   npm install
-   cd ..
-   ```
+2. **Double-click `Start-AlgoVerse.bat`** in the project root folder.  
+   On the first run it automatically creates `backend\.venv`, installs Python & frontend (`frontend\node_modules`) dependencies, starts **FastAPI** (`http://localhost:8000`) and **Next.js** (`http://localhost:3000`), and opens **[http://localhost:3000](http://localhost:3000)** in your browser automatically. Keep the launcher window open while using the app, and press `Ctrl+C` (or close it) to stop both servers cleanly.
 
-3. **Launch both servers with one script:**
-   ```powershell
-   .\start-algoverse.ps1
-   ```
-   This script automatically creates `backend\.venv` on first run, installs `backend\requirements.txt`, starts **FastAPI** on `http://localhost:8000`, and starts **Next.js** on `http://localhost:3000`. Press `Ctrl+C` in that terminal to stop both servers cleanly.
+   *(PowerShell users can also run `.\start-algoverse.ps1` or `.\start-algoverse.ps1 -OpenBrowser` directly from the project root.)*
 
 ---
 
@@ -141,6 +132,7 @@ Everything works out of the box with defaults, but you can override:
 AlgoVerse-/
 ├── frontend/            # Next.js 16 web app, 3D scenes, and TypeScript sorting engines
 ├── backend/             # FastAPI API, SQLite database layer, file parsers, and Pytest suite
-├── start-algoverse.ps1  # One-command Windows launcher for both frontend and backend
+├── Start-AlgoVerse.bat  # One-click Windows launcher (auto-setup, starts servers, opens browser)
+├── start-algoverse.ps1  # PowerShell launcher for both frontend and backend
 └── 21st-dev-pulls/      # Archived UI component reference pulls and queue notes
 ```
