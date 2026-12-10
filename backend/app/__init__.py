@@ -1,0 +1,1 @@
+"""AlgoVerse FastAPI backend package."""

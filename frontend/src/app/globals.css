@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+:root {
+  --background: #07090d;
+  --foreground: #f4f5f7;
+  --card: #0e1117;
+  --card-foreground: #f4f5f7;
+  --popover: #0e1117;
+  --popover-foreground: #f4f5f7;
+  --primary: #e5e7eb;
+  --primary-foreground: #090b0f;
+  --secondary: #1e2430;
+  --secondary-foreground: #f4f5f7;
+  --muted: #151922;
+  --muted-foreground: #949ba8;
+  --accent: #191e28;
+  --accent-foreground: #f4f5f7;
+  --destructive: #d95f43;
+  --destructive-foreground: #f8fafc;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #4fd1c5;
+
+  /* Matte CSAnim Editorial Studio Tokens (design3.jpg) */
+  --stage-bg: #14161b;
+  --stage-surface: #1b1e25;
+  --tile-cream: #ebe2be;
+  --tile-ink: #14161b;
+  --algo-unsorted: #ebe2be;
+  --algo-pivot: #e6b333;
+  --algo-swap: #a78bfa;
+  --algo-compare: #d95f43;
+  --algo-sorted: #4fd1c5;
+  --algo-cobalt: #3b82f6;
+  --algo-indigo: #4f46e5;
+
+  /* Matte Chart / Breakdown Stage Tokens */
+  --chart-1: #4fd1c5;
+  --chart-2: #a78bfa;
+  --chart-3: #e6b333;
+  --chart-4: #d95f43;
+  --chart-5: #64748b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-stage-bg: var(--stage-bg);
+  --color-stage-surface: var(--stage-surface);
+  --color-tile-cream: var(--tile-cream);
+  --color-tile-ink: var(--tile-ink);
+  --color-algo-unsorted: var(--algo-unsorted);
+  --color-algo-pivot: var(--algo-pivot);
+  --color-algo-swap: var(--algo-swap);
+  --color-algo-compare: var(--algo-compare);
+  --color-algo-sorted: var(--algo-sorted);
+  --color-algo-cobalt: var(--algo-cobalt);
+  --color-algo-indigo: var(--algo-indigo);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-sans: var(--font-ibm-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+html {
+  color-scheme: dark;
+  background-color: var(--background);
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Razor-sharp architectural hairline grid — zero muddy blur */
+.bg-hairline-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.bg-hairline-grid-fine {
+  background-image:
+    linear-gradient(to right, rgba(34, 211, 238, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 211, 238, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Crisp studio card border & surface */
+.surface-sharp {
+  background-color: #090d14;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision traveling border beam (sharp 1px conic edge) */
+@keyframes border-beam-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-border-beam {
+  animation: border-beam-spin var(--beam-duration, 7s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-border-beam {
+    animation: none;
+  }
+}
+
+/* Crisp dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #030508;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.45);
+}
