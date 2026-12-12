@@ -81,7 +81,7 @@ export function HowItWorksPipelineSection() {
   return (
     <section
       id="how-it-works"
-      className="relative scroll-mt-20 border-t border-white/8 bg-[#000000] pt-24 pb-24 sm:pt-28 sm:pb-28"
+      className="relative scroll-mt-20 border-t border-white/8 bg-transparent pt-24 pb-24 sm:pt-28 sm:pb-28"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mb-12 flex flex-wrap items-end justify-between gap-4">
@@ -120,7 +120,7 @@ export function HowItWorksPipelineSection() {
                   className={cn(
                     "w-full cursor-pointer rounded-xl border p-4 text-left transition-colors",
                     active
-                      ? "border-white/20 bg-[#0d1016]"
+                      ? "glass-panel border-white/20"
                       : "border-transparent bg-transparent hover:border-white/10 hover:bg-[#080a0f]"
                   )}
                 >
@@ -143,8 +143,11 @@ export function HowItWorksPipelineSection() {
             })}
           </div>
 
-          {/* Right: Pure Pitch-Black Matte Cube Unpack Sculpture */}
-          <div className="relative h-[380px] w-full sm:h-[450px] md:col-span-7">
+          {/* Right: Sleek Dark Carbon Showcase Vitrine for 3D Cube Unpack Sculpture */}
+          <div
+            data-preserve-dark="true"
+            className="relative h-[380px] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#03050a] shadow-[0_18px_48px_rgba(0,0,0,0.45)] sm:h-[450px] md:col-span-7"
+          >
             <CubeUnpack3D stage={stage} />
           </div>
         </div>

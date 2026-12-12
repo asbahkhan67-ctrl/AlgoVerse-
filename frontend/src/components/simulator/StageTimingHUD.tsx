@@ -15,6 +15,7 @@ import {
 import { BreakdownStatCard } from "@/components/ui/breakdown-stat-card";
 import { runQuickSortScalingSweep } from "@/engine/quicksort";
 import type { ScalingBenchmarkPoint, SimulationRunResult, SimulationStep } from "@/engine/types";
+import { useStageTheme } from "@/lib/themePalette";
 import { cn } from "@/lib/utils";
 
 interface StageTimingHUDProps {
@@ -31,6 +32,7 @@ interface SweepSnapshot {
 }
 
 export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDProps) {
+  const st = useStageTheme();
   const [sweep, setSweep] = useState<SweepSnapshot | null>(null);
   const cls = run.inputClassification;
 
@@ -51,13 +53,13 @@ export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDPr
     cls.scenarioLabel === "Worst-Case Scenario"
       ? "border-[#d95f43]/45 bg-[#d95f43]/15 text-[#f19b85]"
       : cls.scenarioLabel === "Best Case"
-      ? "border-[#4fd1c5]/40 bg-[#4fd1c5]/12 text-[#8ae6dc]"
+      ? st.sortedBadgeClass
       : "border-white/14 bg-white/6 text-slate-200";
 
   return (
     <div className="space-y-4">
       {/* Plain-English Scenario Verdict */}
-      <div className="rounded-lg border border-white/8 bg-[#14161b] p-3.5">
+      <div className="glass-subtle rounded-lg p-3.5">
         <div className="flex items-center justify-between gap-2">
           <span className={cn("rounded border px-2 py-0.5 font-mono text-[11px] font-semibold", badgeTone)}>
             {cls.scenarioLabel}
@@ -78,7 +80,7 @@ export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDPr
         )}
 
         <div className="mt-3 space-y-1 border-t border-white/8 pt-2.5 font-mono text-[11px]">
-          <div className="flex justify-between text-[#4fd1c5]">
+          <div className={cn("flex justify-between", st.sortedTextClass)}>
             <span>Best Case (n lg n + 1)</span>
             <span className="tabular-nums">~{cls.closedFormBestOps} ops</span>
           </div>
@@ -182,13 +184,14 @@ export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDPr
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={sweep.points} margin={{ top: 8, right: 8, left: -12, bottom: 2 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" />
-                  <XAxis dataKey="n" stroke="#64748b" fontSize={10} />
-                  <YAxis stroke="#64748b" fontSize={10} />
+                  <CartesianGrid stroke={st.chart.gridStroke} strokeDasharray="3 3" />
+                  <XAxis dataKey="n" stroke={st.chart.axisStroke} fontSize={10} />
+                  <YAxis stroke={st.chart.axisStroke} fontSize={10} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#0e1117",
-                      borderColor: "rgba(255,255,255,0.12)",
+                      backgroundColor: st.chart.tooltipBg,
+                      borderColor: st.chart.tooltipBorder,
+                      color: st.chart.tooltipText,
                       borderRadius: "8px",
                       fontSize: "11px",
                       fontFamily: "monospace",
@@ -199,7 +202,7 @@ export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDPr
                     type="monotone"
                     dataKey="measuredComparisons"
                     name={sweep.presorted ? "Measured (Worst)" : "Measured (Avg)"}
-                    stroke="#ebe2be"
+                    stroke={st.chart.seriesPrimary}
                     strokeWidth={2}
                     dot={{ r: 2.5 }}
                   />
@@ -207,7 +210,7 @@ export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDPr
                     type="monotone"
                     dataKey="theoreticalExpected"
                     name="Average Case"
-                    stroke="#4fd1c5"
+                    stroke={st.chart.seriesBlue}
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
                     dot={false}
@@ -217,7 +220,7 @@ export function StageTimingHUD({ run, step, onTriggerShuffle }: StageTimingHUDPr
                       type="monotone"
                       dataKey="theoreticalWorst"
                       name="Worst-Case O(n²)"
-                      stroke="#d95f43"
+                      stroke={st.chart.seriesCoral}
                       strokeWidth={1.5}
                       strokeDasharray="5 3"
                       dot={false}

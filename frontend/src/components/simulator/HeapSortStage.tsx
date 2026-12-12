@@ -1,9 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { LayoutGroup, motion } from "framer-motion";
-import { Focus, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { Focus, Maximize2 } from "lucide-react";
+import {
+  getDensityBarMetrics,
+  getDensityTileMetrics,
+} from "@/components/simulator/SimulatorViewportShell";
+import type { TreeFocusMode } from "@/components/simulator/SplitTreeDiagram";
+import { computePlanarHeapLayout } from "@/engine/treeLayout";
 import type { DataValueType, SimulationStep } from "@/engine/types";
+import { useStageTheme, type StageThemePalette } from "@/lib/themePalette";
 import { cn } from "@/lib/utils";
 
 export type HeapVisualMode = "tree" | "bars";
@@ -12,6 +19,11 @@ interface HeapSortStageProps {
   step: SimulationStep;
   dataType: DataValueType;
   visualMode: HeapVisualMode;
+  treeMode?: TreeFocusMode;
+  onTreeModeChange?: (mode: "focus" | "full") => void;
+  hideTreeControls?: boolean;
+  zoom?: number;
+  resetSignal?: number;
 }
 
 type NodeRole = "swap" | "fixing" | "compare" | "just-sorted" | "sorted" | "unsorted";
@@ -28,286 +40,159 @@ function getNodeRole(index1: number, step: SimulationStep): NodeRole {
   return "unsorted";
 }
 
-function tileClasses(role: NodeRole): { bg: string; text: string; border: string; ring?: string } {
+function tileClasses(
+  role: NodeRole,
+  st: StageThemePalette
+): { bg: string; text: string; border: string; ring?: string } {
   switch (role) {
     case "fixing":
-      return {
-        bg: "bg-[#e6b333]",
-        text: "text-[#14161b]",
-        border: "border-[#f3cf6d]",
-        ring: "ring-2 ring-[#e6b333]/55 ring-offset-2 ring-offset-[#17191e]",
-      };
+      return st.tiles.active;
     case "swap":
-      return {
-        bg: "bg-[#9c7ab8]",
-        text: "text-[#14161b]",
-        border: "border-[#bfa2d6]",
-        ring: "ring-2 ring-[#9c7ab8]/50 ring-offset-2 ring-offset-[#17191e]",
-      };
+      return st.tiles.swap;
     case "compare":
-      return {
-        bg: "bg-[#d95f43]",
-        text: "text-[#f8f5ec]",
-        border: "border-[#eb846c]",
-      };
+      return st.tiles.compare;
     case "just-sorted":
-      return {
-        bg: "bg-[#22262e]",
-        text: "text-[#ebe2be]",
-        border: "border-[#4fd1c5]",
-        ring: "ring-2 ring-[#4fd1c5]/45 ring-offset-2 ring-offset-[#17191e]",
-      };
+      return st.tiles.justSorted;
     case "sorted":
-      return {
-        bg: "bg-[#22262e]",
-        text: "text-[#6b7385]",
-        border: "border-[#4fd1c5]/40",
-      };
+      return st.tiles.sorted;
     default:
-      return {
-        bg: "bg-[#ebe2be]",
-        text: "text-[#14161b]",
-        border: "border-[#d8cda0]",
-      };
+      return st.tiles.unsorted;
   }
 }
 
-function barHex(role: NodeRole): string {
+function barHex(role: NodeRole, st: StageThemePalette): string {
   switch (role) {
     case "fixing":
-      return "#e6b333";
+      return st.bars.active;
     case "swap":
-      return "#9c7ab8";
+      return st.bars.swap;
     case "compare":
-      return "#d95f43";
+      return st.bars.compare;
     case "just-sorted":
     case "sorted":
-      return "#38b2ac";
+      return st.bars.sorted;
     default:
-      return "#ebe2be";
+      return st.bars.unsorted;
   }
 }
 
-function labelColorForRole(role: NodeRole): string {
+function labelColorForRole(role: NodeRole, st: StageThemePalette): string {
   switch (role) {
     case "fixing":
-      return "text-[#e6b333] font-semibold";
+      return st.barLabels.active;
     case "swap":
-      return "text-[#bfa2d6] font-semibold";
+      return st.barLabels.swap;
     case "compare":
-      return "text-[#f19b85] font-semibold";
+      return st.barLabels.compare;
     case "just-sorted":
     case "sorted":
-      return "text-[#4fd1c5]";
+      return st.barLabels.sorted;
     default:
-      return "text-slate-300";
+      return st.barLabels.unsorted;
   }
+}
+
+export interface BinaryHeapTreeSVGProps {
+  step: SimulationStep;
+  treeView?: TreeFocusMode;
+  onTreeViewChange?: (mode: "focus" | "full") => void;
+  compact?: boolean;
+  hideInternalControls?: boolean;
+  zoom?: number;
+  resetSignal?: number;
 }
 
 /**
- * Scalable, smoothly animated Binary Heap Tree supporting ANY size (up to 120 items!):
- * - Circular nodes keyed by stable `elementIds` physically fly across edges when swapping!
- * - Automatic `Focus` subtree view for large heaps (n > 31) + 1-click `Full Tree` with horizontal pan & zoom
- * - Dimmed detached sorted leaves with broken dashed links (design3.jpg + PDF Page 33)
+ * Planar Binary Heap Tree supporting any heap size (1..120 items).
+ * Focus mode preserves canonical binary tree coordinates and zooms the viewBox camera;
+ * interactive zoom scales the camera in-place inside a full-width frame with drag pan.
  */
-function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
+export function BinaryHeapTreeSVG({
+  step,
+  treeView: controlledTreeView,
+  onTreeViewChange,
+  compact = false,
+  hideInternalControls = false,
+  zoom = 1,
+  resetSignal = 0,
+}: BinaryHeapTreeSVGProps) {
+  const st = useStageTheme();
   const n = step.arraySnapshot.length;
-  const [treeView, setTreeView] = useState<"auto" | "full" | "focus">("auto");
-  const [zoom, setZoom] = useState(1);
+  const [internalTreeView, setInternalTreeView] = useState<TreeFocusMode>("auto");
+  const activeTreeView = controlledTreeView ?? internalTreeView;
 
-  const isLargeHeap = n > 31;
-  const effectiveFocus = treeView === "focus" || (treeView === "auto" && isLargeHeap);
+  const isLargeHeap = n > 15;
+  const effectiveFocus =
+    activeTreeView === "focus" || (activeTreeView === "auto" && isLargeHeap);
 
-  const { nodes, edges, viewW, viewH, radius, swapArc, visibleCount } = useMemo(() => {
-    const { arraySnapshot: arrLocal, elementIds: idsLocal, highlights } = step;
-    const nLocal = arrLocal.length;
-    const heapSizeLocal = highlights.heapSize ?? nLocal;
-    const swapPairLocal = highlights.swapIndices;
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [prevReset, setPrevReset] = useState(resetSignal);
+  const [prevFocus, setPrevFocus] = useState(effectiveFocus);
 
-    // Decide which 1-indexed nodes are visible (all in Full Tree, or focused active branch in Focus mode)
-    let visibleSet: Set<number> | null = null;
-    if (effectiveFocus && nLocal > 15) {
-      visibleSet = new Set<number>();
-      const focusSeeds = new Set<number>([
-        1,
-        ...highlights.activeIndices,
-        ...highlights.swapIndices,
-        ...highlights.compareIndices,
-      ]);
-      if (highlights.pointers?.i) focusSeeds.add(highlights.pointers.i);
-      if (highlights.pointers?.j) focusSeeds.add(highlights.pointers.j);
-      if (focusSeeds.size <= 1) {
-        // Initial frame: show top 4 levels (nodes 1..15) cleanly
-        for (let k = 1; k <= Math.min(15, nLocal); k++) visibleSet.add(k);
-      } else {
-        for (const seed of focusSeeds) {
-          if (seed < 1 || seed > nLocal) continue;
-          // Walk up to root including siblings for crisp structural context
-          let cur = seed;
-          while (cur >= 1) {
-            visibleSet.add(cur);
-            if (cur > 1) {
-              const sib = cur % 2 === 0 ? cur + 1 : cur - 1;
-              if (sib <= nLocal) visibleSet.add(sib);
-            }
-            cur = Math.floor(cur / 2);
-          }
-          // Add direct children and grandchildren of active seed
-          const cL = seed * 2;
-          const cR = cL + 1;
-          if (cL <= nLocal) visibleSet.add(cL);
-          if (cR <= nLocal) visibleSet.add(cR);
-          if (cL * 2 <= nLocal) visibleSet.add(cL * 2);
-          if (cL * 2 + 1 <= nLocal) visibleSet.add(cL * 2 + 1);
-          if (cR * 2 <= nLocal) visibleSet.add(cR * 2);
-          if (cR * 2 + 1 <= nLocal) visibleSet.add(cR * 2 + 1);
-        }
-      }
-    }
+  if (prevReset !== resetSignal || prevFocus !== effectiveFocus) {
+    setPrevReset(resetSignal);
+    setPrevFocus(effectiveFocus);
+    setPan({ x: 0, y: 0 });
+  }
 
-    // Group visible nodes per level
-    const levelsMap = new Map<number, number[]>();
-    let maxLvl = 0;
-    for (let idx1 = 1; idx1 <= nLocal; idx1++) {
-      if (visibleSet && !visibleSet.has(idx1)) continue;
-      const lvl = Math.floor(Math.log2(idx1));
-      maxLvl = Math.max(maxLvl, lvl);
-      const list = levelsMap.get(lvl) ?? [];
-      list.push(idx1);
-      levelsMap.set(lvl, list);
-    }
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragOriginRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
 
-    const totalLevels = maxLvl + 1;
-    const maxSlotsBottom = effectiveFocus
-      ? Math.max(4, ...Array.from(levelsMap.values()).map((l) => l.length))
-      : 1 << maxLvl;
+  const setView = (next: "focus" | "full") => {
+    setPan({ x: 0, y: 0 });
+    if (onTreeViewChange) onTreeViewChange(next);
+    else setInternalTreeView(next);
+  };
 
-    const r = effectiveFocus
-      ? 19
-      : totalLevels >= 6
-      ? 14
-      : totalLevels === 5
-      ? 15
-      : totalLevels === 4
-      ? 19
-      : 22;
+  const { nodes, edges, viewBox, radius, swapArc, visibleCount } = useMemo(
+    () => computePlanarHeapLayout(step, effectiveFocus),
+    [step, effectiveFocus]
+  );
 
-    const minSlotW = r * 2 + 12;
-    const w = effectiveFocus ? 780 : Math.max(780, maxSlotsBottom * minSlotW + 64);
-    const levelGap = totalLevels >= 6 ? 54 : totalLevels === 5 ? 56 : totalLevels === 4 ? 64 : 74;
-    const topPad = 32;
-    const bottomPad = 24;
-    const h = Math.max(170, topPad + maxLvl * levelGap + bottomPad);
+  const safeZoom = Math.max(0.45, Math.min(2.0, zoom));
+  const zbW = viewBox.width / safeZoom;
+  const zbH = viewBox.height / safeZoom;
+  const zbX = viewBox.x + (viewBox.width - zbW) * 0.5 - pan.x;
+  const zbY = viewBox.y + (viewBox.height - zbH) * 0.5 - pan.y;
 
-    const posMap = new Map<number, { x: number; y: number }>();
-    const nodeList: Array<{
-      idx1: number;
-      itemId: string;
-      val: number | string;
-      x: number;
-      y: number;
-    }> = [];
-
-    if (effectiveFocus) {
-      // Compact evenly-spaced row layout per level for crystal-clear Focus Subtree reading
-      for (const [lvl, list] of levelsMap.entries()) {
-        list.sort((a, b) => a - b);
-        const y = topPad + lvl * levelGap;
-        const padX = 56;
-        const usableW = w - padX * 2;
-        list.forEach((idx1, k) => {
-          const x =
-            list.length === 1
-              ? w * 0.5
-              : padX + ((k + 0.5) / list.length) * usableW;
-          posMap.set(idx1, { x, y });
-          nodeList.push({
-            idx1,
-            itemId: idsLocal?.[idx1 - 1] ?? `el-${idx1 - 1}`,
-            val: arrLocal[idx1 - 1],
-            x,
-            y,
-          });
-        });
-      }
-    } else {
-      // Exact complete binary tree geometric layout (horizontally pannable for 47–120 nodes!)
-      const padX = totalLevels >= 5 ? 28 : 44;
-      for (let idx1 = 1; idx1 <= nLocal; idx1++) {
-        const lvl = Math.floor(Math.log2(idx1));
-        const slots = 1 << lvl;
-        const offsetInLevel = idx1 - slots;
-        const x = padX + ((offsetInLevel + 0.5) / slots) * (w - padX * 2);
-        const y = topPad + lvl * levelGap;
-        posMap.set(idx1, { x, y });
-        nodeList.push({
-          idx1,
-          itemId: idsLocal?.[idx1 - 1] ?? `el-${idx1 - 1}`,
-          val: arrLocal[idx1 - 1],
-          x,
-          y,
-        });
-      }
-    }
-
-    const edgeList: Array<{
-      id: string;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-      detached: boolean;
-      highlighted: boolean;
-    }> = [];
-
-    for (const nd of nodeList) {
-      if (nd.idx1 <= 1) continue;
-      const parent1 = Math.floor(nd.idx1 / 2);
-      const pPos = posMap.get(parent1);
-      if (!pPos) continue;
-      const detached = nd.idx1 > heapSizeLocal;
-      const highlighted =
-        !detached &&
-        (highlights.activeIndices.includes(parent1) ||
-          highlights.swapIndices.includes(parent1)) &&
-        (highlights.compareIndices.includes(nd.idx1) ||
-          highlights.swapIndices.includes(nd.idx1));
-      edgeList.push({
-        id: `e-${parent1}-${nd.idx1}`,
-        x1: pPos.x,
-        y1: pPos.y,
-        x2: nd.x,
-        y2: nd.y,
-        detached,
-        highlighted,
-      });
-    }
-
-    let arcPath: string | null = null;
-    if (swapPairLocal.length === 2 && swapPairLocal[0] !== swapPairLocal[1]) {
-      const a = posMap.get(swapPairLocal[0]);
-      const b = posMap.get(swapPairLocal[1]);
-      if (a && b) {
-        const mx = (a.x + b.x) * 0.5;
-        const my = (a.y + b.y) * 0.5;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const bendX = mx - dy * 0.22;
-        const bendY = my + dx * 0.14 - 16;
-        arcPath = `M ${a.x} ${a.y} Q ${bendX} ${bendY} ${b.x} ${b.y}`;
-      }
-    }
-
-    return {
-      nodes: nodeList,
-      edges: edgeList,
-      viewW: w,
-      viewH: h,
-      radius: r,
-      swapArc: arcPath,
-      visibleCount: nodeList.length,
+  const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return;
+    dragOriginRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      panX: pan.x,
+      panY: pan.y,
     };
-  }, [step, effectiveFocus]);
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const origin = dragOriginRef.current;
+    const svg = svgRef.current;
+    if (!origin || !svg || origin.pointerId !== e.pointerId) return;
+    const rect = svg.getBoundingClientRect();
+    const scaleX = zbW / Math.max(1, rect.width);
+    const scaleY = zbH / Math.max(1, rect.height);
+    const dx = (e.clientX - origin.startX) * scaleX;
+    const dy = (e.clientY - origin.startY) * scaleY;
+    setPan({ x: origin.panX + dx, y: origin.panY + dy });
+  };
+
+  const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragOriginRef.current?.pointerId === e.pointerId) {
+      dragOriginRef.current = null;
+      setIsDragging(false);
+    }
+  };
 
   const sortedCount = step.highlights.sortedIndices.length;
   const unsortedCount = Math.max(0, n - sortedCount);
@@ -321,13 +206,12 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
       : "Phase 2 · Extract & Heapify (O(n log n))";
 
   return (
-    <div className="w-full border-b border-white/6 pb-3">
-      {/* Header with PDF Page 33 counters + Large Tree Focus / Full / Zoom controls */}
+    <div className={cn("w-full border-b border-white/6", compact ? "pb-2" : "pb-3")}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 font-mono text-[10px] uppercase tracking-[0.14em]">
         <span className="text-slate-400">
           {phaseLabel}
           {effectiveFocus && visibleCount < n && (
-            <span className="ml-2 text-[#4fd1c5]">
+            <span className={cn("ml-2", st.sortedTextClass)}>
               · Focused ({visibleCount}/{n})
             </span>
           )}
@@ -338,20 +222,19 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
             Unsorted: <strong className="text-[#ebe2be] tabular-nums">{unsortedCount}</strong>
           </span>
           <span>
-            Sorted: <strong className="text-[#4fd1c5] tabular-nums">{sortedCount}</strong>
+            Sorted: <strong className={cn(st.sortedTextClass, "tabular-nums")}>{sortedCount}</strong>
           </span>
 
-          {n > 15 && (
+          {!hideInternalControls && isLargeHeap && (
             <div className="inline-flex items-center gap-0.5 rounded border border-white/10 bg-[#101217] p-0.5">
               <button
                 type="button"
-                onClick={() => {
-                  setTreeView("focus");
-                  setZoom(1);
-                }}
+                onClick={() => setView("focus")}
                 className={cn(
                   "inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-[9.5px] transition-colors",
-                  effectiveFocus ? "bg-[#ebe2be] font-semibold text-[#14161b]" : "text-slate-400 hover:text-white"
+                  effectiveFocus
+                    ? "bg-[#ebe2be] font-semibold text-[#14161b]"
+                    : "text-slate-400 hover:text-white"
                 )}
               >
                 <Focus className="h-2.5 w-2.5" />
@@ -359,10 +242,12 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
               </button>
               <button
                 type="button"
-                onClick={() => setTreeView("full")}
+                onClick={() => setView("full")}
                 className={cn(
                   "inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-[9.5px] transition-colors",
-                  !effectiveFocus ? "bg-[#ebe2be] font-semibold text-[#14161b]" : "text-slate-400 hover:text-white"
+                  !effectiveFocus
+                    ? "bg-[#ebe2be] font-semibold text-[#14161b]"
+                    : "text-slate-400 hover:text-white"
                 )}
               >
                 <Maximize2 className="h-2.5 w-2.5" />
@@ -370,42 +255,26 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
               </button>
             </div>
           )}
-
-          {!effectiveFocus && viewW > 780 && (
-            <div className="inline-flex items-center gap-0.5 rounded border border-white/10 bg-[#101217] p-0.5">
-              <button
-                type="button"
-                aria-label="Zoom out heap tree"
-                onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))}
-                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:text-white"
-              >
-                <ZoomOut className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                aria-label="Zoom in heap tree"
-                onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
-                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:text-white"
-              >
-                <ZoomIn className="h-3 w-3" />
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto pb-1">
+      <div className="w-full overflow-hidden">
         <svg
-          viewBox={`0 0 ${viewW} ${viewH}`}
-          style={{
-            width: viewW > 780 && !effectiveFocus ? `${Math.round(viewW * zoom)}px` : "100%",
-            minWidth: "100%",
-          }}
-          className="mx-auto max-h-[285px] overflow-visible"
+          ref={svgRef}
+          viewBox={`${zbX.toFixed(1)} ${zbY.toFixed(1)} ${zbW.toFixed(1)} ${zbH.toFixed(1)}`}
+          preserveAspectRatio="xMidYMid meet"
+          onPointerDown={handleSvgPointerDown}
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={handleSvgPointerUp}
+          onPointerCancel={handleSvgPointerUp}
+          className={cn(
+            "mx-auto w-full select-none",
+            compact ? "h-[195px]" : "h-[222px]",
+            isDragging ? "cursor-grabbing" : "cursor-grab"
+          )}
           role="img"
           aria-label={`Complete binary heap tree with ${unsortedCount} active heap nodes and ${sortedCount} detached sorted nodes`}
         >
-          {/* Straight crisp edges */}
           {edges.map((e) => (
             <line
               key={e.id}
@@ -415,30 +284,28 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
               y2={e.y2}
               stroke={
                 e.detached
-                  ? "rgba(148, 163, 184, 0.16)"
+                  ? st.tree.edgeDetached
                   : e.highlighted
-                  ? "#ebe2be"
-                  : "rgba(235, 226, 190, 0.42)"
+                  ? st.tree.edgeActive
+                  : st.tree.edgeNormal
               }
               strokeWidth={e.highlighted ? 2.1 : e.detached ? 1.1 : 1.5}
               strokeDasharray={e.detached ? "3 4" : undefined}
             />
           ))}
 
-          {/* Curved swap arc showing active exchange path */}
           {swapArc && (
             <motion.path
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               d={swapArc}
               fill="none"
-              stroke="#a78bfa"
-              strokeWidth="2.2"
+              stroke={st.tree.swapArc}
+              strokeWidth="2"
               strokeDasharray="5 3"
             />
           )}
 
-          {/* Circular nodes keyed by STABLE elementId so swapped numbers physically fly across the tree! */}
           {nodes.map(({ idx1, itemId, val, x, y }) => {
             const role = getNodeRole(idx1, step);
             const isFixing = role === "fixing";
@@ -447,39 +314,21 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
             const isJustSorted = role === "just-sorted";
             const isSorted = role === "sorted";
 
-            const fill = isFixing
-              ? "#242116"
+            const nodeSpec = isFixing
+              ? st.tree.node.active
               : isSwap
-              ? "#9c7ab8"
+              ? st.tree.node.swap
               : isCompare
-              ? "#d95f43"
-              : isJustSorted || isSorted
-              ? "#21242b"
-              : "#272b35";
-
-            const stroke = isFixing
-              ? "#e6b333"
-              : isSwap
-              ? "#bfa2d6"
-              : isCompare
-              ? "#eb846c"
+              ? st.tree.node.compare
               : isJustSorted
-              ? "#4fd1c5"
+              ? st.tree.node.justSorted
               : isSorted
-              ? "#3c4250"
-              : "#d8cda0";
+              ? st.tree.node.sorted
+              : st.tree.node.normal;
 
-            const textColor = isFixing
-              ? "#ebe2be"
-              : isSwap
-              ? "#14161b"
-              : isCompare
-              ? "#f8f5ec"
-              : isJustSorted
-              ? "#ebe2be"
-              : isSorted
-              ? "#5f6778"
-              : "#ebe2be";
+            const fill = nodeSpec.fill;
+            const stroke = nodeSpec.stroke;
+            const textColor = nodeSpec.text;
 
             const label = String(val).length > 5 ? `${String(val).slice(0, 4)}…` : String(val);
 
@@ -487,22 +336,22 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
               <motion.g
                 key={itemId}
                 initial={false}
-                animate={{ x, y, scale: isSwap ? 1.12 : 1 }}
+                animate={{ x, y, scale: isSwap ? 1.1 : 1 }}
                 transition={{ type: "spring", stiffness: 250, damping: 24 }}
               >
                 {isFixing && (
-                  <circle r={radius + 5.5} fill="none" stroke="#e6b333" strokeWidth="2.2" />
+                  <circle r={radius + 5.5} fill="none" stroke={st.tree.haloActive} strokeWidth="2.2" />
                 )}
 
                 {isJustSorted && (
-                  <circle r={radius + 5} fill="none" stroke="#4fd1c5" strokeWidth="2.1" />
+                  <circle r={radius + 5} fill="none" stroke={st.tree.haloSorted} strokeWidth="2.1" />
                 )}
 
                 {!isFixing && !isJustSorted && !isSorted && (
                   <circle
                     r={radius + 3.5}
                     fill="none"
-                    stroke={isSwap ? "rgba(191,162,214,0.55)" : "rgba(235, 226, 190, 0.22)"}
+                    stroke={isSwap ? st.tree.haloSwapDashed : st.tree.haloDashed}
                     strokeWidth="1"
                     strokeDasharray="3 3"
                   />
@@ -530,7 +379,7 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
                   <text
                     x={radius + 6}
                     y={-radius + 5}
-                    fill={isSorted ? "#474e5e" : "#7c8598"}
+                    fill={isSorted ? st.tree.indexSortedText : st.tree.indexText}
                     fontSize="8.5"
                     fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                   >
@@ -546,13 +395,187 @@ function BinaryHeapTreeSVG({ step }: { step: SimulationStep }) {
   );
 }
 
+interface HeapBarLink {
+  id: string;
+  xFrom: number;
+  xTo: number;
+  label: string;
+  active: boolean;
+  tone: "gold" | "blue" | "coral";
+}
+
+function HeapBarLinkageOverlay({
+  n,
+  heapSize,
+  step,
+  linkWidth,
+}: {
+  n: number;
+  heapSize: number;
+  step: SimulationStep;
+  linkWidth: number;
+}) {
+  const st = useStageTheme();
+  const links = useMemo<HeapBarLink[]>(() => {
+    if (n <= 1) return [];
+    const pointers = step.highlights.pointers;
+    const compare = step.highlights.compareIndices;
+    const swaps = step.highlights.swapIndices;
+    const xOf = (idx1: number) => ((idx1 - 0.5) / n) * linkWidth;
+
+    const out: HeapBarLink[] = [];
+    if (step.operation === "heap_insert" && pointers?.i && pointers?.parent) {
+      if (pointers.i >= 1 && pointers.i <= n && pointers.parent >= 1 && pointers.parent <= n) {
+        out.push({
+          id: `ins-${pointers.i}-${pointers.parent}`,
+          xFrom: xOf(pointers.i),
+          xTo: xOf(pointers.parent),
+          label: "⌊i/2⌋",
+          active: true,
+          tone: "blue",
+        });
+      }
+      return out;
+    }
+
+    const parent1 = pointers?.i;
+    if (!parent1 || parent1 < 1 || parent1 > heapSize) return out;
+
+    const px = xOf(parent1);
+    const left1 = parent1 * 2;
+    const right1 = left1 + 1;
+
+    if (left1 <= heapSize) {
+      const active = compare.includes(left1) || swaps.includes(left1) || pointers?.left === left1;
+      out.push({
+        id: `lnk-${parent1}-${left1}`,
+        xFrom: px,
+        xTo: xOf(left1),
+        label: "2i",
+        active,
+        tone: compare.includes(left1) ? "coral" : active ? "gold" : "blue",
+      });
+    }
+    if (right1 <= heapSize) {
+      const active = compare.includes(right1) || swaps.includes(right1) || pointers?.right === right1;
+      out.push({
+        id: `lnk-${parent1}-${right1}`,
+        xFrom: px,
+        xTo: xOf(right1),
+        label: "2i+1",
+        active,
+        tone: compare.includes(right1) ? "coral" : active ? "gold" : "blue",
+      });
+    }
+    return out;
+  }, [n, heapSize, step, linkWidth]);
+
+  return (
+    <div className="h-[46px] w-full px-1">
+      <svg
+        viewBox={`0 0 ${linkWidth} 46`}
+        preserveAspectRatio="none"
+        className="h-[46px] w-full overflow-visible select-none"
+        aria-label="Active parent to child heap index links below bars"
+      >
+        <defs>
+          <marker id="heap-arrow-gold" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill={st.links.gold} />
+          </marker>
+          <marker id="heap-arrow-blue" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill={st.links.blue} />
+          </marker>
+          <marker id="heap-arrow-coral" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill={st.links.coral} />
+          </marker>
+        </defs>
+
+        {links.length === 0 ? (
+          <text
+            x={linkWidth * 0.5}
+            y={25}
+            textAnchor="middle"
+            fill={st.links.emptyText}
+            fontSize="10.5"
+            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          >
+            Parent (i) → child (2i, 2i+1) links appear during heapify
+          </text>
+        ) : (
+          links.map((lnk) => {
+            const isRightLabel = lnk.label === "2i+1";
+            const dist = Math.abs(lnk.xTo - lnk.xFrom);
+            const curveY = Math.min(41, Math.max(22, 18 + dist * 0.08)) + (isRightLabel ? 4 : 0);
+            const midX = (lnk.xFrom + lnk.xTo) * 0.5;
+            const badgeX = lnk.xFrom * 0.34 + lnk.xTo * 0.66;
+            const badgeY = isRightLabel ? 28 : 13;
+            const stroke =
+              lnk.tone === "coral"
+                ? st.links.coral
+                : lnk.tone === "gold"
+                ? st.links.gold
+                : st.links.blue;
+            const markerId =
+              lnk.tone === "coral"
+                ? "url(#heap-arrow-coral)"
+                : lnk.tone === "gold"
+                ? "url(#heap-arrow-gold)"
+                : "url(#heap-arrow-blue)";
+
+            return (
+              <g key={lnk.id} opacity={lnk.active ? 1 : 0.78}>
+                <circle cx={lnk.xFrom} cy={4} r={2.5} fill={st.links.gold} />
+                <path
+                  d={`M ${lnk.xFrom} 5 Q ${midX} ${curveY} ${lnk.xTo} 8`}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={lnk.active ? 1.9 : 1.35}
+                  markerEnd={markerId}
+                />
+                <rect
+                  x={badgeX - 17}
+                  y={badgeY}
+                  width={34}
+                  height={14}
+                  rx={3}
+                  fill={st.links.badgeFill}
+                  stroke={st.links.badgeStroke}
+                  strokeWidth="0.7"
+                />
+                <text
+                  x={badgeX}
+                  y={badgeY + 10.2}
+                  textAnchor="middle"
+                  fill={stroke}
+                  fontSize="9.5"
+                  fontWeight={600}
+                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                >
+                  {lnk.label}
+                </text>
+              </g>
+            );
+          })
+        )}
+      </svg>
+    </div>
+  );
+}
+
 /**
- * Clean Matte Binary Heap Sort Stage:
- * - Physical flying node & gliding cream tile swap animations via stable `elementIds`
- * - Scalable Tree view for ANY size (including 31, 47, 63+ node heaps via Focus / Full Tree / Zoom)
- * - Always-visible numerals on Matte Bars across all array sizes
+ * Clean Matte Binary Heap Sort Stage with content-density zoom for tiles, bars, and tree viewBox.
  */
-export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps) {
+export function HeapSortStage({
+  step,
+  dataType,
+  visualMode,
+  treeMode,
+  onTreeModeChange,
+  hideTreeControls = false,
+  zoom = 1,
+  resetSignal = 0,
+}: HeapSortStageProps) {
+  const st = useStageTheme();
   const arr = step.arraySnapshot;
   const ids = step.elementIds;
   const n = arr.length;
@@ -586,129 +609,146 @@ export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps
     return 14 + ((num - minNum) / (maxNum - minNum)) * 82;
   };
 
-  const compactTiles = n > 14;
-  const rotatedBarLabels = n > 20;
+  const tileMetrics = getDensityTileMetrics(n, zoom);
+  const barMetrics = getDensityBarMetrics(n, zoom, { dataType });
+  const linkSvgWidth = Math.max(720, n * Math.max(18, barMetrics.slotPx));
 
   return (
-    <div className="flex h-full flex-col justify-between bg-[#17191e] p-4 sm:p-6">
-      <div className="flex flex-1 flex-col justify-center gap-4">
+    <div className="stage-canvas flex h-full flex-col justify-between p-4 sm:px-5 sm:py-4">
+      <div className="flex flex-1 flex-col justify-center gap-3">
         {showBars ? (
-          /* CLEAN MATTE BARS MODE — Physical gliding swaps + ALWAYS-VISIBLE values! */
-          <div className="flex flex-col gap-3">
-            <div className="w-full overflow-x-auto pb-2">
+          <div className="flex flex-col gap-2">
+            <div className="w-full overflow-x-auto pb-1">
               <LayoutGroup id="heap-bars">
-                <div
-                  className="relative flex h-[280px] items-end gap-[3px] border-b border-white/15 px-1 pt-7 sm:h-[325px]"
-                  style={{
-                    minWidth: n > 42 ? `${n * 22}px` : "100%",
-                  }}
-                >
-                  {arr.map((val, idx0) => {
-                    const idx1 = idx0 + 1;
-                    const itemId = ids?.[idx0] ?? `el-${idx0}`;
-                    const role = getNodeRole(idx1, step);
-                    const pct = barHeightPct(val);
-                    const isI = pointers?.i === idx1;
-                    const isL = pointers?.left === idx1;
-                    const isR = pointers?.right === idx1;
-                    const isBoundary = heapSize > 0 && heapSize < n && idx1 === heapSize;
-
-                    return (
-                      <motion.div
-                        key={itemId}
-                        layout="position"
-                        transition={{ type: "spring", stiffness: 280, damping: 26 }}
-                        className={cn(
-                          "flex h-full flex-1 flex-col items-center justify-end",
-                          isBoundary && "mr-2 border-r border-dashed border-[#4fd1c5]/50 pr-2"
-                        )}
-                      >
-                        {(isI || isL || isR) && (
-                          <div className="mb-1 flex items-center gap-0.5 font-mono text-[9px] font-semibold leading-none">
-                            {isI && <span className="text-[#e6b333]">i</span>}
-                            {isL && <span className="text-[#4fd1c5]">2i</span>}
-                            {isR && <span className="text-[#4fd1c5]">2i+1</span>}
-                          </div>
-                        )}
-
-                        <motion.div
-                          layout
-                          animate={{ y: role === "swap" ? -8 : role === "fixing" ? -3 : 0 }}
-                          transition={{ type: "spring", stiffness: 300, damping: 26 }}
-                          style={{ height: `${pct}%`, backgroundColor: barHex(role) }}
-                          className="w-full min-w-[10px] rounded-t-[3px] transition-colors duration-150"
-                          title={`A[${idx1}] = ${String(val)}`}
-                        />
-                      </motion.div>
-                    );
-                  })}
-                </div>
-
-                {/* ALWAYS-VISIBLE VALUE LABELS BELOW BASELINE */}
-                <div
-                  className={cn("flex gap-[3px] px-1", rotatedBarLabels ? "pt-2 pb-4" : "pt-1.5")}
-                  style={{
-                    minWidth: n > 42 ? `${n * 22}px` : "100%",
-                  }}
-                >
-                  {arr.map((val, idx0) => {
-                    const idx1 = idx0 + 1;
-                    const role = getNodeRole(idx1, step);
-                    const isBoundary = heapSize > 0 && heapSize < n && idx1 === heapSize;
-                    return (
+                <div style={barMetrics.trackStyle}>
+                  <div
+                    className={cn(
+                      "relative flex h-[230px] items-end border-b border-white/15 px-1 pt-6 sm:h-[250px]",
+                      barMetrics.slotPx < 15 ? "gap-[2px]" : "gap-[3px]"
+                    )}
+                  >
+                    {heapSize > 0 && heapSize < n && (
                       <div
-                        key={idx1}
+                        aria-hidden="true"
                         className={cn(
-                          "flex flex-1 justify-center overflow-visible",
-                          isBoundary && "mr-2 pr-2"
+                          "pointer-events-none absolute top-4 bottom-0 z-10 border-l border-dashed",
+                          st.sortedDashBorderClass
                         )}
-                        title={`A[${idx1}] = ${String(val)}`}
-                      >
-                        <span
-                          className={cn(
-                            "inline-block font-mono tabular-nums whitespace-nowrap",
-                            rotatedBarLabels
-                              ? "origin-top-left translate-x-1 rotate-45 text-[9px]"
-                              : "text-[10px]",
-                            labelColorForRole(role)
-                          )}
+                        style={{ left: `${(heapSize / n) * 100}%` }}
+                      />
+                    )}
+
+                    {arr.map((val, idx0) => {
+                      const idx1 = idx0 + 1;
+                      const itemId = ids?.[idx0] ?? `el-${idx0}`;
+                      const role = getNodeRole(idx1, step);
+                      const pct = barHeightPct(val);
+                      const isI = pointers?.i === idx1;
+                      const isL = pointers?.left === idx1;
+                      const isR = pointers?.right === idx1;
+
+                      return (
+                        <motion.div
+                          key={itemId}
+                          layout="position"
+                          transition={{ type: "spring", stiffness: 280, damping: 26 }}
+                          className="flex h-full min-w-[4px] flex-1 flex-col items-center justify-end"
                         >
-                          {String(val).slice(0, 5)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          {(isI || isL || isR) && (
+                            <div className="mb-1 flex items-center gap-0.5 font-mono text-[9px] font-semibold leading-none">
+                              {isI && <span className={st.pointerPivotClass}>i</span>}
+                              {isL && <span className={st.pointerPrimaryClass}>2i</span>}
+                              {isR && <span className={st.pointerPrimaryClass}>2i+1</span>}
+                            </div>
+                          )}
+
+                          <motion.div
+                            layout
+                            animate={{ y: role === "swap" ? -8 : role === "fixing" ? -3 : 0 }}
+                            transition={{ type: "spring", stiffness: 300, damping: 26 }}
+                            style={{ height: `${pct}%`, backgroundColor: barHex(role, st) }}
+                            className="w-full rounded-t-[3px] transition-colors duration-150"
+                            title={`A[${idx1}] = ${String(val)}`}
+                          />
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+
+                  {/* ALWAYS-VISIBLE VALUE LABELS BELOW BASELINE (UPRIGHT & CENTERED) */}
+                  <div
+                    className={cn(
+                      "flex px-1",
+                      barMetrics.slotPx < 15 ? "gap-[2px]" : "gap-[3px]",
+                      barMetrics.verticalLabels ? "min-h-[26px] pt-1.5 pb-0.5" : "min-h-[18px] pt-1.5 pb-0.5"
+                    )}
+                  >
+                    {arr.map((val, idx0) => {
+                      const idx1 = idx0 + 1;
+                      const role = getNodeRole(idx1, step);
+                      return (
+                        <div
+                          key={idx1}
+                          className="flex min-w-[4px] flex-1 items-start justify-center overflow-visible"
+                          title={`A[${idx1}] = ${String(val)}`}
+                        >
+                          <span
+                            style={{ fontSize: `${barMetrics.labelFontPx}px` }}
+                            className={cn(
+                              "block text-center font-mono leading-none tracking-[-0.03em] tabular-nums whitespace-nowrap",
+                              barMetrics.verticalLabels && "[writing-mode:vertical-rl] rotate-180",
+                              labelColorForRole(role, st)
+                            )}
+                          >
+                            {String(val).slice(0, 5)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* ACTIVE PARENT -> CHILDREN CURVED LINKAGE ARROWS */}
+                  <HeapBarLinkageOverlay
+                    n={n}
+                    heapSize={heapSize}
+                    step={step}
+                    linkWidth={linkSvgWidth}
+                  />
                 </div>
               </LayoutGroup>
             </div>
 
-            <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+            <div className="flex h-5 items-center justify-between font-mono text-[11px] text-slate-400">
               <span>
                 Unsorted Heap: <strong className="text-[#ebe2be]">A[1..{heapSize}]</strong>
               </span>
               <span>
-                Sorted Detached: <strong className="text-[#4fd1c5]">{h.sortedIndices.length}</strong> / {n}
+                Sorted Detached: <strong className={st.sortedTextClass}>{h.sortedIndices.length}</strong> / {n}
               </span>
             </div>
           </div>
         ) : (
-          /* PRIMARY TREE + SYNCHRONIZED WARM CREAM ARRAY TILES (Physical gliding swaps + scrollable for large n!) */
           <>
-            <BinaryHeapTreeSVG step={step} />
+            <BinaryHeapTreeSVG
+              step={step}
+              treeView={treeMode}
+              onTreeViewChange={onTreeModeChange}
+              hideInternalControls={hideTreeControls}
+              zoom={zoom}
+              resetSignal={resetSignal}
+            />
 
-            <div className="w-full overflow-x-auto pt-1 pb-2">
+            <div className="w-full overflow-x-auto pt-0.5 pb-1">
               <LayoutGroup id="heap-tiles">
                 <div
-                  className={cn(
-                    "mx-auto flex items-end",
-                    compactTiles ? "w-max gap-1.5 px-2" : "w-full max-w-4xl justify-center gap-1.5 sm:gap-2"
-                  )}
+                  className="mx-auto flex w-max items-end px-2"
+                  style={{ gap: `${tileMetrics.tileGapPx}px` }}
                 >
                   {arr.map((val, idx0) => {
                     const idx1 = idx0 + 1;
                     const itemId = ids?.[idx0] ?? `el-${idx0}`;
                     const role = getNodeRole(idx1, step);
-                    const palette = tileClasses(role);
+                    const palette = tileClasses(role, st);
                     const isI = pointers?.i === idx1;
                     const isL = pointers?.left === idx1;
                     const isR = pointers?.right === idx1;
@@ -725,13 +765,13 @@ export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps
                       : isP
                       ? "⌊i/2⌋"
                       : null;
-                    const arrowColor = isI ? "#e6b333" : "#4fd1c5";
+                    const arrowColor = isI ? st.pointerPivot : st.pointerPrimary;
                     const liftY = isSwapping
                       ? swapPair[0] === idx1
-                        ? -14
-                        : -9
+                        ? -12
+                        : -8
                       : role === "fixing"
-                      ? -8
+                      ? -7
                       : role === "compare"
                       ? -4
                       : 0;
@@ -745,18 +785,18 @@ export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps
                         }}
                         className={cn(
                           "relative flex flex-col items-center",
-                          isHeapBoundary && "mr-2 border-r border-dashed border-[#4fd1c5]/50 pr-2.5"
+                          isHeapBoundary && cn("mr-2 border-r border-dashed pr-2.5", st.sortedDashBorderClass)
                         )}
                       >
-                        <div className="mb-1 flex h-8 flex-col items-center justify-end font-mono text-[9.5px]">
+                        <div className="mb-1 flex h-7 flex-col items-center justify-end font-mono text-[9.5px]">
                           {arrowLabel ? (
                             <div className="flex flex-col items-center leading-tight">
                               <span style={{ color: arrowColor }} className="font-semibold">
                                 {arrowLabel}
                               </span>
-                              <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">
-                                <line x1="4" y1="0" x2="4" y2="9" stroke={arrowColor} strokeWidth="1.4" />
-                                <polygon points="1.5,7.5 6.5,7.5 4,11.5" fill={arrowColor} />
+                              <svg width="8" height="11" viewBox="0 0 8 11" aria-hidden="true">
+                                <line x1="4" y1="0" x2="4" y2="8" stroke={arrowColor} strokeWidth="1.4" />
+                                <polygon points="1.5,6.5 6.5,6.5 4,10.5" fill={arrowColor} />
                               </svg>
                             </div>
                           ) : null}
@@ -765,13 +805,13 @@ export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps
                         <motion.div
                           animate={{ y: liftY, scale: isSwapping ? 1.07 : 1 }}
                           transition={{ type: "spring", stiffness: 310, damping: 24 }}
+                          style={{
+                            width: `${tileMetrics.tilePx}px`,
+                            height: `${tileMetrics.tilePx}px`,
+                            fontSize: `${tileMetrics.fontPx}px`,
+                          }}
                           className={cn(
                             "flex items-center justify-center rounded-md border px-0.5 font-mono font-semibold transition-colors duration-150 select-none",
-                            compactTiles
-                              ? "h-10 w-10 text-[11px]"
-                              : n > 11
-                              ? "h-12 w-12 text-xs"
-                              : "h-13 w-13 text-sm sm:h-14 sm:w-14 sm:text-base",
                             palette.bg,
                             palette.text,
                             palette.border,
@@ -785,7 +825,7 @@ export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps
                         <span
                           className={cn(
                             "mt-1 font-mono text-[9.5px] tabular-nums",
-                            idx1 <= heapSize ? "text-slate-400" : "text-[#4fd1c5]/65"
+                            idx1 <= heapSize ? "text-slate-400" : cn(st.sortedTextClass, "opacity-75")
                           )}
                         >
                           {idx1}
@@ -796,35 +836,40 @@ export function HeapSortStage({ step, dataType, visualMode }: HeapSortStageProps
                 </div>
               </LayoutGroup>
 
-              {swapPair.length === 2 && (
-                <p className="mt-2 text-center font-mono text-[11px] text-[#bfa2d6]">
-                  Swapping positions A[{swapPair[0]}] ↔ A[{swapPair[1]}]
-                </p>
-              )}
+              <p className="mt-1.5 h-5 text-center font-mono text-[11px] text-[#bfa2d6]">
+                {swapPair.length === 2
+                  ? `Swapping positions A[${swapPair[0]}] ↔ A[${swapPair[1]}]`
+                  : "\u00A0"}
+              </p>
             </div>
           </>
         )}
       </div>
 
-      {/* Plain-English Step Narration & Legend */}
-      <div className="mt-4 space-y-2.5 border-t border-white/8 pt-3.5">
-        <p className="text-sm leading-relaxed text-[#ebe2be]">{step.description}</p>
+      {/* Locked 2-line Narration & Legend */}
+      <div className="mt-2.5 space-y-2 border-t border-white/8 pt-3">
+        <p
+          title={step.description}
+          className="h-[40px] line-clamp-2 text-sm leading-[20px] text-[#ebe2be]"
+        >
+          {step.description}
+        </p>
         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#ebe2be]" /> Unsorted Keys
+              <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.unsortedBg)} /> Unsorted Keys
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#e6b333]" /> Fixing (Parent)
+              <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.activeBg)} /> Fixing (Parent)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#d95f43]" /> Comparing Children
+              <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.compareBg)} /> Comparing Children
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#9c7ab8]" /> Swapping
+              <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.swapBg)} /> Swapping
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] border border-[#4fd1c5]/70 bg-[#22262e]" /> Detached Sorted
+              <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.sortedBoxClass)} /> Detached Sorted
             </span>
           </div>
           <span className="tabular-nums text-slate-500">

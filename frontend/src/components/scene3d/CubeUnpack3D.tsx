@@ -18,7 +18,7 @@ const CUBE_COUNT = 6;
 // Subtle edge rim accents inspired by First page Tree unpack example.mp4
 // Kept refined on matte carbon-obsidian faces (never shiny chrome)
 const EDGE_ACCENTS = [
-  "#4fd1c5", // muted teal
+  "#5ea4ff", // crisp ice cobalt blue
   "#818cf8", // soft indigo
   "#e6b333", // muted ochre gold
   "#a78bfa", // soft violet
@@ -123,7 +123,7 @@ function UnpackCubesAssembly({ stage }: { stage: UnpackStage }) {
       <ambientLight intensity={0.45} />
       <directionalLight position={[6, 7, 6]} intensity={2.2} color="#f8fafc" />
       <directionalLight position={[-6, 2, 5]} intensity={1.35} color="#818cf8" />
-      <directionalLight position={[3, -6, 4]} intensity={1.1} color="#4fd1c5" />
+      <directionalLight position={[3, -6, 4]} intensity={1.1} color="#5ea4ff" />
       <directionalLight position={[-4, -5, -4]} intensity={0.95} color="#e6b333" />
 
       {Array.from({ length: CUBE_COUNT }, (_, i) => (

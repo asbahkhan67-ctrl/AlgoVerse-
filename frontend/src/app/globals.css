@@ -1,45 +1,110 @@
 @import "tailwindcss";
 
-:root {
-  --background: #07090d;
+:root,
+html.dark {
+  --background: #070a10;
   --foreground: #f4f5f7;
-  --card: #0e1117;
+  --card: rgba(15, 20, 30, 0.72);
   --card-foreground: #f4f5f7;
-  --popover: #0e1117;
+  --popover: #0f141e;
   --popover-foreground: #f4f5f7;
   --primary: #e5e7eb;
   --primary-foreground: #090b0f;
   --secondary: #1e2430;
   --secondary-foreground: #f4f5f7;
   --muted: #151922;
-  --muted-foreground: #949ba8;
+  --muted-foreground: #94a3b8;
   --accent: #191e28;
   --accent-foreground: #f4f5f7;
   --destructive: #d95f43;
   --destructive-foreground: #f8fafc;
   --border: rgba(255, 255, 255, 0.09);
   --input: rgba(255, 255, 255, 0.12);
-  --ring: #4fd1c5;
+  --ring: #5ea4ff;
 
-  /* Matte CSAnim Editorial Studio Tokens (design3.jpg) */
-  --stage-bg: #14161b;
-  --stage-surface: #1b1e25;
+  /* Matte Studio & Cobalt Accent Tokens */
+  --stage-bg: #131720;
+  --stage-surface: #1b202b;
   --tile-cream: #ebe2be;
   --tile-ink: #14161b;
   --algo-unsorted: #ebe2be;
   --algo-pivot: #e6b333;
   --algo-swap: #a78bfa;
   --algo-compare: #d95f43;
-  --algo-sorted: #4fd1c5;
+  --algo-sorted: #5ea4ff;
   --algo-cobalt: #3b82f6;
   --algo-indigo: #4f46e5;
 
   /* Matte Chart / Breakdown Stage Tokens */
-  --chart-1: #4fd1c5;
+  --chart-1: #5ea4ff;
   --chart-2: #a78bfa;
   --chart-3: #e6b333;
   --chart-4: #d95f43;
   --chart-5: #64748b;
+
+  /* Subtle Frosted Glass Tokens (Dark · Smoked Slate Glass) */
+  --glass-bg: rgba(14, 19, 29, 0.72);
+  --glass-subtle-bg: rgba(20, 26, 40, 0.68);
+  --glass-header-bg: rgba(16, 21, 32, 0.86);
+  --glass-nav-bg: rgba(11, 15, 24, 0.82);
+  --glass-nav-scrolled-bg: rgba(11, 15, 24, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-highlight: rgba(255, 255, 255, 0.05);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.36);
+
+  color-scheme: dark;
+}
+
+html.light {
+  --background: #edf2f8;
+  --foreground: #0f172a;
+  --card: rgba(255, 255, 255, 0.78);
+  --card-foreground: #0f172a;
+  --popover: rgba(255, 255, 255, 0.94);
+  --popover-foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #ffffff;
+  --secondary: #e2e8f0;
+  --secondary-foreground: #0f172a;
+  --muted: #e6ecf5;
+  --muted-foreground: #475569;
+  --accent: #e2e8f0;
+  --accent-foreground: #0f172a;
+  --destructive: #c84b31;
+  --destructive-foreground: #ffffff;
+  --border: rgba(15, 23, 42, 0.11);
+  --input: rgba(15, 23, 42, 0.14);
+  --ring: #2563eb;
+
+  --stage-bg: #f8fafc;
+  --stage-surface: #ffffff;
+  --tile-cream: #efe7d3;
+  --tile-ink: #1e293b;
+  --algo-unsorted: #c4b693;
+  --algo-pivot: #e09412;
+  --algo-swap: #7c58a6;
+  --algo-compare: #c84b31;
+  --algo-sorted: #2563eb;
+  --algo-cobalt: #2563eb;
+  --algo-indigo: #4f46e5;
+
+  --chart-1: #2563eb;
+  --chart-2: #7c58a6;
+  --chart-3: #d97706;
+  --chart-4: #c84b31;
+  --chart-5: #64748b;
+
+  /* Subtle Frosted Glass Tokens (Light · Frosted Porcelain Glass) */
+  --glass-bg: rgba(255, 255, 255, 0.76);
+  --glass-subtle-bg: rgba(241, 246, 253, 0.84);
+  --glass-header-bg: rgba(244, 248, 254, 0.88);
+  --glass-nav-bg: rgba(255, 255, 255, 0.78);
+  --glass-nav-scrolled-bg: rgba(255, 255, 255, 0.90);
+  --glass-border: rgba(15, 23, 42, 0.10);
+  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --glass-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+
+  color-scheme: light;
 }
 
 @theme inline {
@@ -86,7 +151,6 @@
 }
 
 html {
-  color-scheme: dark;
   background-color: var(--background);
   scroll-behavior: smooth;
 }
@@ -106,6 +170,65 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Subtle fixed ambient gradient mesh behind frosted glass cards (no loud neon, zero blur smear) */
+.theme-backdrop {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 14% 8%, rgba(59, 130, 246, 0.13), transparent 62%),
+    radial-gradient(ellipse 60% 52% at 86% 18%, rgba(99, 102, 241, 0.10), transparent 64%),
+    radial-gradient(ellipse 55% 45% at 50% 92%, rgba(59, 130, 246, 0.08), transparent 60%);
+  background-attachment: fixed;
+}
+
+html.light .theme-backdrop {
+  background-color: #edf2f8;
+  background-image:
+    radial-gradient(ellipse 70% 52% at 12% 8%, rgba(147, 197, 253, 0.42), transparent 64%),
+    radial-gradient(ellipse 62% 52% at 88% 16%, rgba(199, 210, 254, 0.36), transparent 64%),
+    radial-gradient(ellipse 60% 45% at 50% 96%, rgba(191, 219, 254, 0.28), transparent 62%);
+  background-attachment: fixed;
+}
+
+/* Frosted Glassmorphism Chrome Surfaces (matte edges, 1px hairline border, calm depth) */
+.glass-nav {
+  background-color: var(--glass-nav-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+
+.glass-nav-scrolled {
+  background-color: var(--glass-nav-scrolled-bg);
+}
+
+.glass-panel {
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+
+.glass-subtle {
+  background-color: var(--glass-subtle-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+}
+
+.stage-header {
+  background-color: var(--glass-header-bg);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+
+/* Solid calm inner drawing surface for razor-sharp bars, tiles & trees */
+.stage-canvas {
+  background-color: var(--stage-bg);
+}
+
 /* Razor-sharp architectural hairline grid — zero muddy blur */
 .bg-hairline-grid {
   background-image:
@@ -114,24 +237,30 @@ body {
   background-size: 48px 48px;
 }
 
+html.light .bg-hairline-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+}
+
 .bg-hairline-grid-fine {
   background-image:
-    linear-gradient(to right, rgba(34, 211, 238, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(34, 211, 238, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(59, 130, 246, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.06) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
 /* Crisp studio card border & surface */
 .surface-sharp {
-  background-color: #090d14;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision traveling border beam (sharp 1px conic edge) */
 @keyframes border-beam-spin {
   from {
     transform: rotate(0deg);
@@ -151,14 +280,213 @@ body {
   }
 }
 
-/* Crisp dark scrollbar */
+/* ============================================================================
+   Scoped Light Mode ("Frosted Porcelain Glass") Overrides
+   Respects [data-preserve-dark="true"] (3D gallery frames) and [data-keep-white="true"]
+   ============================================================================ */
+html.light [class*="border-white"]:not([data-preserve-dark="true"] [class*="border-white"]):not([data-preserve-dark="true"]) {
+  border-color: rgba(15, 23, 42, 0.11);
+}
+
+html.light [class*="divide-white"]:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) > :not(:first-child) {
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+/* Surfaces inside Light Mode outside 3D dark showcases */
+html.light :is(
+  .bg-\[\#07090d\],
+  .bg-\[\#050608\],
+  .bg-\[\#000000\],
+  .bg-\[\#020408\],
+  .bg-\[\#030508\]
+):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: transparent;
+}
+
+html.light :is(
+  .bg-\[\#0e1117\],
+  .bg-\[\#0b0d12\],
+  .bg-\[\#0b0d12\]\/88,
+  .bg-\[\#0b0d12\]\/96,
+  .bg-\[\#090c12\],
+  .bg-\[\#0d1016\],
+  .bg-\[\#0d1016\]\/95,
+  .bg-\[\#080c14\]\/96
+):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+}
+
+html.light :is(
+  .bg-\[\#121419\],
+  .bg-\[\#121419\]\/80,
+  .bg-\[\#12151d\],
+  .bg-\[\#12161e\],
+  .bg-\[\#101217\],
+  .bg-\[\#101319\],
+  .bg-\[\#090b0f\],
+  .bg-\[\#090b10\],
+  .bg-\[\#090c11\],
+  .bg-\[\#070a12\],
+  .bg-\[\#080a0f\],
+  .bg-\[\#0a0c10\],
+  .bg-\[\#0a1020\],
+  .bg-\[\#0b0e14\],
+  .bg-\[\#0c0e12\]
+):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: rgba(235, 241, 250, 0.90);
+}
+
+html.light :is(
+  .bg-\[\#14161b\],
+  .bg-\[\#14181d\],
+  .bg-\[\#141820\],
+  .bg-\[\#141820\]\/85,
+  .bg-\[\#141821\],
+  .bg-\[\#151821\],
+  .bg-\[\#11151d\],
+  .bg-\[\#131720\],
+  .bg-\[\#0e1219\],
+  .bg-\[\#0d1119\],
+  .bg-\[\#0d121b\],
+  .bg-\[\#080d1a\]\/92
+):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: rgba(255, 255, 255, 0.88);
+}
+
+html.light :is(
+  .bg-\[\#17191e\],
+  .bg-\[\#171b22\],
+  .bg-\[\#171b24\],
+  .bg-\[\#1a1e26\],
+  .bg-\[\#1b1e25\],
+  .bg-\[\#1b202b\],
+  .bg-\[\#1c222e\],
+  .bg-\[\#1e2128\],
+  .bg-\[\#111722\],
+  .bg-\[\#131a26\],
+  .bg-\[\#222733\]
+):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: rgba(226, 234, 246, 0.90);
+}
+
+html.light :is(.bg-white\/5, .bg-white\/6, .bg-white\/8, .bg-white\/\[0\.04\], .bg-white\/\[0\.06\]):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: rgba(15, 23, 42, 0.05);
+}
+
+/* Text colors in Light Mode (high contrast slate, protecting dark frames and solid buttons/tiles) */
+html.light .text-white:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]):not([data-keep-white="true"]):not(.bg-\[\#d95f43\]):not(.bg-\[\#c84b31\]):not(.bg-\[\#2563eb\]):not(.bg-\[\#3b82f6\]):not(.bg-\[\#7c58a6\]):not(.bg-indigo-600) {
+  color: #0f172a;
+}
+
+html.light :is(.text-slate-100, .text-slate-200):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]):not([data-keep-white="true"]) {
+  color: #1e293b;
+}
+
+html.light .text-slate-300:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]):not([data-keep-white="true"]) {
+  color: #334155;
+}
+
+html.light .text-slate-400:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]):not([data-keep-white="true"]) {
+  color: #475569;
+}
+
+html.light :is(.text-slate-500, .text-slate-600):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]):not([data-keep-white="true"]) {
+  color: #64748b;
+}
+
+html.light .text-\[\#ebe2be\]:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]):not([data-keep-white="true"]) {
+  color: #1e293b;
+}
+
+html.light :is(.text-\[\#bfa2d6\], .text-\[\#9c7ab8\]):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  color: #6d4596;
+}
+
+html.light :is(.text-\[\#f19b85\], .text-\[\#d95f43\]):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  color: #b9381f;
+}
+
+html.light .text-\[\#f6d6cd\]:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  color: #7f1d1d;
+}
+
+html.light .text-\[\#e6b333\]:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  color: #b45309;
+}
+
+html.light :is(.text-\[\#5ea4ff\], .text-\[\#93c5fd\]):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  color: #1d4ed8;
+}
+
+html.light :is(.text-\[\#f2dfab\]):not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  color: #92400e;
+}
+
+/* Primary Warm-Cream Pill Toggles -> Crisp Deep Slate in Light Mode */
+html.light .bg-\[\#ebe2be\].text-\[\#14161b\]:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+html.light .bg-white.text-\[\#090b0f\]:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]),
+html.light .bg-white.text-slate-950:not([data-preserve-dark="true"] *):not([data-preserve-dark="true"]) {
+  background-color: #0f172a;
+  color: #ffffff;
+}
+
+html.light .bg-white.text-\[\#090b0f\]:not([data-preserve-dark="true"] *):hover,
+html.light .bg-white.text-slate-950:not([data-preserve-dark="true"] *):hover {
+  background-color: #1e293b;
+}
+
+/* Alert & soft-tinted badges in Light Mode */
+html.light .bg-\[\#231514\]:not([data-preserve-dark="true"] *),
+html.light .bg-\[\#231514\]\/90:not([data-preserve-dark="true"] *),
+html.light .bg-\[\#d95f43\]\/15:not([data-preserve-dark="true"] *),
+html.light .bg-\[\#d95f43\]\/12:not([data-preserve-dark="true"] *) {
+  background-color: rgba(200, 75, 49, 0.11);
+}
+
+html.light :is(.bg-\[\#5ea4ff\]\/14, .bg-\[\#5ea4ff\]\/12, .bg-\[\#5ea4ff\]\/10, .bg-\[\#162238\]):not([data-preserve-dark="true"] *) {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+
+html.light :is(.bg-\[\#e6b333\]\/14, .bg-\[\#e6b333\]\/12, .bg-\[\#e6b333\]\/18, .bg-\[\#1e1a10\]):not([data-preserve-dark="true"] *) {
+  background-color: rgba(217, 119, 6, 0.14);
+}
+
+/* Hover overrides for light surfaces */
+html.light .hover\:text-white:not([data-preserve-dark="true"] *):hover {
+  color: #0f172a;
+}
+
+html.light .hover\:bg-white\/8:not([data-preserve-dark="true"] *):hover,
+html.light .hover\:bg-white\/6:not([data-preserve-dark="true"] *):hover {
+  background-color: rgba(15, 23, 42, 0.06);
+}
+
+/* Light Footer wordmark subtle slate fade */
+html.light .footer-wordmark {
+  background-image: linear-gradient(to bottom, rgba(15, 23, 42, 0.16), rgba(15, 23, 42, 0.06), transparent);
+}
+
+/* Native select options follow html color-scheme */
+html.light select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Crisp theme-aware scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #030508;
+  background: #06090f;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -167,5 +495,17 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(34, 211, 238, 0.45);
+  background: rgba(94, 164, 255, 0.55);
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.30);
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: rgba(37, 99, 235, 0.55);
 }

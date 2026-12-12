@@ -7,7 +7,7 @@ import { BrandCubeLogo } from "@/components/ui/BrandCubeLogo";
  */
 export function LightBeamFooter() {
   return (
-    <footer className="relative overflow-hidden border-t border-white/10 bg-[#050608] pt-16 pb-14">
+    <footer className="relative overflow-hidden border-t border-white/10 bg-transparent pt-16 pb-14">
       <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
         <div className="grid grid-cols-1 gap-10 border-b border-white/10 pb-12 md:grid-cols-12">
           <div className="md:col-span-5">
@@ -18,7 +18,7 @@ export function LightBeamFooter() {
               </span>
             </div>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-400">
-              Visual Algorithm Lab for Quick Sort, Binary Heap Sort, and Time Complexity — built from Dr. A. Sattar&apos;s lecture simulators.
+              Interactive Algorithm Visualizer &amp; Complexity Lab for Quick Sort, Binary Heap Sort, Merge Sort, and Insertion Sort.
             </p>
           </div>
 
@@ -69,7 +69,7 @@ export function LightBeamFooter() {
         <div className="relative mt-8 overflow-hidden select-none">
           <p
             aria-hidden="true"
-            className="bg-gradient-to-b from-white/18 via-white/8 to-transparent bg-clip-text text-center font-display text-[13vw] font-bold leading-none tracking-[-0.05em] text-transparent sm:text-[104px] lg:text-[140px]"
+            className="footer-wordmark bg-gradient-to-b from-white/18 via-white/8 to-transparent bg-clip-text text-center font-display text-[13vw] font-bold leading-none tracking-[-0.05em] text-transparent sm:text-[104px] lg:text-[140px]"
           >
             ALGOVERSE
           </p>

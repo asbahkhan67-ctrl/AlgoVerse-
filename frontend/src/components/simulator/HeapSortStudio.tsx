@@ -5,8 +5,10 @@ import {
   BarChart2,
   Code2,
   Download,
+  Focus,
   Gauge,
   GitFork,
+  Maximize2,
   Plus,
   Settings2,
   Upload,
@@ -15,12 +17,13 @@ import { DataInputPanel } from "@/components/simulator/DataInputPanel";
 import { HeapPseudocodePanel } from "@/components/simulator/HeapPseudocodePanel";
 import { HeapSortStage, type HeapVisualMode } from "@/components/simulator/HeapSortStage";
 import { HeapTimingHUD } from "@/components/simulator/HeapTimingHUD";
-import { PlaybackScrubber } from "@/components/simulator/PlaybackScrubber";
 import {
   SavedRunsHistoryList,
   SaveRunAndHistoryButtons,
   useSavedRunsHistory,
 } from "@/components/simulator/SavedRunsPanel";
+import { SimulatorViewportShell } from "@/components/simulator/SimulatorViewportShell";
+import type { TreeFocusMode } from "@/components/simulator/SplitTreeDiagram";
 import { coerceItems, detectDataType } from "@/engine/classifier";
 import {
   generateHeapInsertTrace,
@@ -32,12 +35,12 @@ import type { SavedRun } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const QUICK_SCENARIOS = [
-  { presetId: "heap-slide-18", label: "Slide 18 (11)", hint: "Dr. Sattar Heap Sort PDF Page 18" },
+  { presetId: "heap-slide-18", label: "Classic Heap (11)", hint: "Balanced 11-item binary heap" },
   { presetId: "heap-visual-10", label: "Tree Demo (10)", hint: "Clean 4-level binary tree" },
   { presetId: "heap-already-sorted", label: "Already Sorted", hint: "Still O(n log n) — no O(n²) trap!" },
   { presetId: "heap-reverse-ready", label: "Pre-Heaped", hint: "0 Build Heap swaps" },
   { presetId: "heap-large-31", label: "31-Node Heap", hint: "Full 5-level complete tree" },
-  { presetId: "heap-slide-33-47", label: "47-Node Heap", hint: "PDF Slide 33 large scalable tree" },
+  { presetId: "heap-slide-33-47", label: "47-Node Heap", hint: "Large 6-level scalable binary tree" },
 ] as const;
 
 export function HeapSortStudio() {
@@ -48,6 +51,7 @@ export function HeapSortStudio() {
   const [mode, setMode] = useState<HeapSortMode>("heapsort");
   const [order, setOrder] = useState<HeapOrder>("max");
   const [visualMode, setVisualMode] = useState<HeapVisualMode>("tree");
+  const [treeFocusMode, setTreeFocusMode] = useState<TreeFocusMode>("auto");
   const [inspectorTab, setInspectorTab] = useState<"code" | "complexity">("code");
   const [showDataDrawer, setShowDataDrawer] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -220,7 +224,7 @@ export function HeapSortStudio() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07090d] pt-24 pb-16">
+    <div className="min-h-screen bg-transparent pt-24 pb-16">
       <div className="mx-auto max-w-[1360px] space-y-4 px-4 sm:px-6">
         {/* Clean Header Row */}
         <div className="flex flex-col justify-between gap-4 border-b border-white/8 pb-4 lg:flex-row lg:items-center">
@@ -229,7 +233,7 @@ export function HeapSortStudio() {
               <h1 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                 Binary Heap Sort
               </h1>
-              <span className="rounded-md border border-[#4fd1c5]/35 bg-[#4fd1c5]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#8ae6dc]">
+              <span className="rounded-md border border-[#5ea4ff]/35 bg-[#5ea4ff]/12 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#93c5fd]">
                 Worst-Case Guarantee · O(n log n)
               </span>
             </div>
@@ -296,7 +300,7 @@ export function HeapSortStudio() {
 
         {/* Collapsible Options Bar (Max-Heap vs Min-Heap + Save Run + History + Export CSV) */}
         {showSettings && (
-          <div className="rounded-xl border border-white/10 bg-[#0e1117] px-4 py-3 text-xs">
+          <div className="glass-panel rounded-xl px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-slate-400">
                 <span>Heap Type</span>
@@ -419,7 +423,7 @@ export function HeapSortStudio() {
               />
               <button
                 type="submit"
-                className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[#4fd1c5]/40 bg-[#122022] px-3 text-xs font-medium text-[#8ae6dc] transition-colors hover:border-[#4fd1c5] hover:text-white"
+                className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[#5ea4ff]/40 bg-[#162238] px-3 text-xs font-medium text-[#93c5fd] transition-colors hover:border-[#5ea4ff] hover:text-white"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Insert Key
@@ -460,8 +464,8 @@ export function HeapSortStudio() {
 
         {/* Live Insert Banner when watching HEAP-INSERT bubble-up */}
         {mode === "heap-insert" && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4fd1c5]/35 bg-[#112022] px-4 py-3">
-            <p className="text-xs text-[#c7f3ee]">
+          <div className="glass-subtle flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#5ea4ff]/35 px-4 py-3">
+            <p className="text-xs text-[#93c5fd]">
               Watching <strong className="text-white">Live Heap Insert (Bubble-Up)</strong> — your new key climbs to its right spot in O(log n).
             </p>
             <button
@@ -472,7 +476,8 @@ export function HeapSortStudio() {
                 setCurrentIndex(0);
                 setIsPlaying(true);
               }}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#4fd1c5] px-3.5 text-xs font-semibold text-[#14161b] hover:bg-[#7ae0d6]"
+              data-keep-white="true"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#2563eb] px-3.5 text-xs font-semibold text-white hover:bg-[#3b82f6]"
             >
               Sort This Updated Heap →
             </button>
@@ -481,14 +486,14 @@ export function HeapSortStudio() {
 
         {/* Calm 2-Column Main Workbench */}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          {/* LEFT: Matte Binary Tree + Synchronized Cream Array Tiles + Scrubber */}
-          <div className="flex flex-col gap-3.5 xl:col-span-8">
-            <div className="overflow-hidden rounded-xl border border-white/10 bg-[#17191e]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#121419] px-4 py-2.5">
-                <span className="truncate font-mono text-xs text-slate-300">
-                  {currentStep.stageLabel}
-                </span>
+          {/* LEFT: Matte Binary Tree + Fullscreen/Zoom Shell + Scrubber */}
+          <div className="xl:col-span-8">
+            {(() => {
+              const isLargeHeap = items.length > 15;
+              const effectiveFocus =
+                treeFocusMode === "focus" || (treeFocusMode === "auto" && isLargeHeap);
 
+              const viewModeToggle = (
                 <div className="inline-flex rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
                   <button
                     type="button"
@@ -518,42 +523,104 @@ export function HeapSortStudio() {
                     Matte Bars
                   </button>
                 </div>
-              </div>
+              );
 
-              <div className="min-h-[450px] sm:min-h-[510px]">
-                {items.length === 0 ? (
-                  <div className="flex h-[450px] flex-col items-center justify-center gap-2 p-6 text-center">
-                    <p className="font-display text-lg font-medium text-white">Heap is empty</p>
-                    <p className="text-xs text-slate-400">
-                      Pick an example above, type a key into <strong>Insert Key</strong>, or upload a file.
-                    </p>
-                  </div>
-                ) : (
-                  <HeapSortStage
-                    step={currentStep}
-                    dataType={dataType}
-                    visualMode={visualMode}
-                  />
-                )}
-              </div>
-            </div>
+              const fullscreenBottomLeftControls = (
+                <>
+                  {viewModeToggle}
+                  {visualMode === "tree" && (
+                    <div className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
+                      <button
+                        type="button"
+                        disabled={!isLargeHeap}
+                        onClick={() => setTreeFocusMode("focus")}
+                        title={
+                          isLargeHeap
+                            ? "Focus camera onto active heap branch"
+                            : "Full tree already fits cleanly for smaller heaps"
+                        }
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1 rounded px-2 transition-colors",
+                          !isLargeHeap
+                            ? "cursor-not-allowed text-slate-600"
+                            : effectiveFocus
+                            ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+                            : "cursor-pointer text-slate-400 hover:text-white"
+                        )}
+                      >
+                        <Focus className="h-3 w-3" />
+                        Focus
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isLargeHeap}
+                        onClick={() => setTreeFocusMode("full")}
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1 rounded px-2 transition-colors",
+                          !isLargeHeap
+                            ? "cursor-not-allowed text-slate-600"
+                            : !effectiveFocus
+                            ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+                            : "cursor-pointer text-slate-400 hover:text-white"
+                        )}
+                      >
+                        <Maximize2 className="h-3 w-3" />
+                        Full Tree
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
 
-            <PlaybackScrubber
-              steps={run.steps}
-              currentIndex={safeIndex}
-              isPlaying={isPlaying}
-              speedMs={speedMs}
-              onSeek={(idx) => {
-                setIsPlaying(false);
-                setCurrentIndex(idx);
-              }}
-              onTogglePlay={handleTogglePlay}
-              onSpeedChange={setSpeedMs}
-            />
+              return (
+                <SimulatorViewportShell
+                  title="Binary Heap Sort"
+                  stageLabel={currentStep.stageLabel}
+                  stepDescription={currentStep.description}
+                  headerControls={viewModeToggle}
+                  fullscreenBottomLeftControls={fullscreenBottomLeftControls}
+                  normalBodyHeightClass="h-[520px] sm:h-[540px]"
+                  playbackProps={{
+                    steps: run.steps,
+                    currentIndex: safeIndex,
+                    isPlaying,
+                    speedMs,
+                    onSeek: (idx) => {
+                      setIsPlaying(false);
+                      setCurrentIndex(idx);
+                    },
+                    onTogglePlay: handleTogglePlay,
+                    onSpeedChange: setSpeedMs,
+                  }}
+                >
+                  {({ isFullscreen, zoom, resetSignal }) =>
+                    items.length === 0 ? (
+                      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+                        <p className="font-display text-lg font-medium text-white">Heap is empty</p>
+                        <p className="text-xs text-slate-400">
+                          Pick an example above, type a key into <strong>Insert Key</strong>, or upload a file.
+                        </p>
+                      </div>
+                    ) : (
+                      <HeapSortStage
+                        step={currentStep}
+                        dataType={dataType}
+                        visualMode={visualMode}
+                        treeMode={treeFocusMode}
+                        onTreeModeChange={(m) => setTreeFocusMode(m)}
+                        hideTreeControls={isFullscreen}
+                        zoom={zoom}
+                        resetSignal={resetSignal}
+                      />
+                    )
+                  }
+                </SimulatorViewportShell>
+              );
+            })()}
           </div>
 
-          {/* RIGHT: Clean 2-Tab Inspector (Code Trace | Speed & Time) */}
-          <div className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0e1117] xl:col-span-4">
+          {/* RIGHT: Clean 2-Tab Inspector (Locked height matches stage to prevent scroll jumping) */}
+          <div className="glass-panel flex flex-col overflow-hidden rounded-xl xl:col-span-4 xl:h-[714px]">
             <div className="grid grid-cols-2 border-b border-white/8 bg-[#0b0d12] p-1 font-mono text-xs">
               <button
                 type="button"

@@ -8,18 +8,48 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Test-LocalPort {
-    param([int]$Port)
+function Test-TcpPort {
+    param(
+        [string]$Address,
+        [int]$Port
+    )
 
-    $client = [System.Net.Sockets.TcpClient]::new()
+    $client = $null
     try {
-        return ($client.ConnectAsync("127.0.0.1", $Port).Wait(250) -and $client.Connected)
+        $family = if ($Address -eq "::1") {
+            [System.Net.Sockets.AddressFamily]::InterNetworkV6
+        }
+        else {
+            [System.Net.Sockets.AddressFamily]::InterNetwork
+        }
+        $client = [System.Net.Sockets.TcpClient]::new($family)
+        return ($client.ConnectAsync($Address, $Port).Wait(250) -and $client.Connected)
     }
     catch {
         return $false
     }
     finally {
-        $client.Dispose()
+        if ($null -ne $client) {
+            $client.Dispose()
+        }
+    }
+}
+
+function Test-LocalPort {
+    param([int]$Port)
+
+    return (Test-TcpPort -Address "127.0.0.1" -Port $Port) -or (Test-TcpPort -Address "::1" -Port $Port)
+}
+
+function Test-HttpReady {
+    param([string]$Url)
+
+    try {
+        $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 2
+        return ($response.StatusCode -ge 200 -and $response.StatusCode -lt 500)
+    }
+    catch {
+        return $false
     }
 }
 
@@ -82,7 +112,7 @@ if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
 $StartedProcs = @()
 
 if (-not (Test-LocalPort 8000)) {
-    Write-Host "[AlgoVerse] Starting FastAPI backend on http://localhost:8000 ..." -ForegroundColor Green
+    Write-Host "[AlgoVerse] Starting FastAPI backend on http://localhost:8000 ..." -ForegroundColor Cyan
     $BackendProc = Start-Process `
         -FilePath $VenvPython `
         -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000" `
@@ -96,7 +126,12 @@ else {
 }
 
 if (-not (Test-LocalPort 3000)) {
-    Write-Host "[AlgoVerse] Starting Next.js frontend on http://localhost:3000 ..." -ForegroundColor Green
+    $NextDevLock = Join-Path $FrontendDir ".next\dev\lock"
+    if (Test-Path $NextDevLock) {
+        Remove-Item -Path $NextDevLock -Force -ErrorAction SilentlyContinue
+    }
+
+    Write-Host "[AlgoVerse] Starting Next.js frontend on http://localhost:3000 ..." -ForegroundColor Cyan
     $FrontendProc = Start-Process `
         -FilePath $NpmExe `
         -ArgumentList "run", "dev", "--", "--port", "3000" `
@@ -109,6 +144,12 @@ else {
     Write-Host "[AlgoVerse] Frontend is already running on http://localhost:3000 ." -ForegroundColor Yellow
 }
 
+Write-Host ""
+Write-Host "  Workspace: http://localhost:3000" -ForegroundColor White
+Write-Host "  API Docs:  http://localhost:8000/docs" -ForegroundColor White
+Write-Host "  Routes:    /simulator/quicksort | /simulator/heapsort | /simulator/mergesort | /simulator/insertionsort | /arena" -ForegroundColor Gray
+Write-Host ""
+
 if ($StartedProcs.Count -eq 0) {
     if ($OpenBrowser) {
         Start-Process "http://localhost:3000"
@@ -120,13 +161,12 @@ if ($StartedProcs.Count -eq 0) {
 if (-not $OpenBrowser) {
     Write-Host "[AlgoVerse] Services running. Press Ctrl+C to stop both servers." -ForegroundColor Cyan
 }
+else {
+    Write-Host "[AlgoVerse] Waiting for http://localhost:3000 to respond before opening your browser..." -ForegroundColor Cyan
+}
 
 $BrowserOpened = $false
-if ($OpenBrowser -and (Test-LocalPort 3000)) {
-    Start-Process "http://localhost:3000"
-    Write-Host "[AlgoVerse] Opened http://localhost:3000 in your browser. Keep this window open while using the app; press Ctrl+C to stop both servers." -ForegroundColor Cyan
-    $BrowserOpened = $true
-}
+$StartWait = Get-Date
 
 try {
     while ($true) {
@@ -140,11 +180,17 @@ try {
         if ($anyExited) {
             break
         }
-        if ($OpenBrowser -and -not $BrowserOpened -and (Test-LocalPort 3000)) {
-            Start-Process "http://localhost:3000"
-            Write-Host "[AlgoVerse] Opened http://localhost:3000 in your browser. Keep this window open while using the app; press Ctrl+C to stop both servers." -ForegroundColor Cyan
-            $BrowserOpened = $true
+
+        if ($OpenBrowser -and -not $BrowserOpened) {
+            $elapsedSec = ((Get-Date) - $StartWait).TotalSeconds
+            $httpUp = Test-HttpReady -Url "http://localhost:3000"
+            if ($httpUp -or ($elapsedSec -ge 25 -and (Test-LocalPort 3000))) {
+                Start-Process "http://localhost:3000"
+                Write-Host "[AlgoVerse] Opened http://localhost:3000 in your browser. Keep this window open while using the app; press Ctrl+C to stop both servers." -ForegroundColor Cyan
+                $BrowserOpened = $true
+            }
         }
+
         Start-Sleep -Milliseconds 500
     }
 }

@@ -257,7 +257,7 @@ export function DataInputPanel({
   };
 
   return (
-    <div className="space-y-4 rounded-xl border border-white/12 bg-[#0e1117] p-4">
+    <div className="glass-panel space-y-4 rounded-xl p-4">
       {/* Clean Header Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
         <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#090b0f] p-1 font-mono text-xs">
@@ -613,12 +613,12 @@ export function DataInputPanel({
                   }}
                   className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-white/12 bg-[#141821] px-3 font-mono text-xs text-slate-200 transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <BookmarkPlus className="h-3.5 w-3.5 text-[#4fd1c5]" />
+                  <BookmarkPlus className="h-3.5 w-3.5 text-[#5ea4ff]" />
                   Save List
                 </button>
 
                 {saveMessage && (
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#4fd1c5]">
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#5ea4ff]">
                     <Check className="h-3 w-3" />
                     {saveMessage}
                   </span>

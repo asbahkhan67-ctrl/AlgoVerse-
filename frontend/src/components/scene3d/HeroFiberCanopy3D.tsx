@@ -21,19 +21,19 @@ interface FiberPath {
   cardH: number;
   metricText: string;
   subLabel: string;
-  accent: "cyan" | "blue" | "emerald" | "amber";
+  accent: "cyan" | "blue" | "cobalt" | "amber";
 }
 
 const HUD_LABELS = [
   { metric: "54,845", sub: "OPS · Θ(n lg n)", accent: "cyan" as const },
   { metric: "PIVOT = 34", sub: "HOARE [1..10]", accent: "blue" as const },
-  { metric: "HEAP: 42", sub: "BUILD-HEAP Θ(n)", accent: "emerald" as const },
+  { metric: "HEAP: 42", sub: "BUILD-HEAP Θ(n)", accent: "cobalt" as const },
   { metric: "0.048 ms", sub: "STAGE II FIX", accent: "cyan" as const },
   { metric: "1.386 n lg n", sub: "AVG CASE", accent: "blue" as const },
   { metric: "A[i] ↔ A[j]", sub: "EXCHANGE", accent: "amber" as const },
   { metric: "92,092", sub: "COMPARISONS", accent: "cyan" as const },
   { metric: "T(n) = n²/2", sub: "PRESORTED", accent: "blue" as const },
-  { metric: "17% SORT", sub: "PARTITION [7]", accent: "emerald" as const },
+  { metric: "17% SORT", sub: "PARTITION [7]", accent: "cobalt" as const },
   { metric: "5,048 µs", sub: "BENCHMARK", accent: "cyan" as const },
   { metric: "LEFT(i)=2i", sub: "TREE INDEX", accent: "blue" as const },
   { metric: "88,401", sub: "SHUFFLE KEYS", accent: "cyan" as const },
@@ -216,8 +216,8 @@ export function HeroFiberCanopy3D({ className }: HeroFiberCanopy3DProps) {
           const cy = Math.round(endY - f.cardH - 8) + 0.5;
 
           const accentStroke =
-            f.accent === "emerald"
-              ? "rgba(34, 197, 94, 0.45)"
+            f.accent === "cobalt"
+              ? "rgba(96, 165, 250, 0.48)"
               : f.accent === "amber"
               ? "rgba(245, 158, 11, 0.45)"
               : "rgba(186, 230, 253, 0.34)";

@@ -15,6 +15,7 @@ import {
 import { BreakdownStatCard } from "@/components/ui/breakdown-stat-card";
 import { runHeapSortScalingSweep } from "@/engine/heapsort";
 import type { HeapRunResult, HeapScalingPoint, SimulationStep } from "@/engine/types";
+import { useStageTheme } from "@/lib/themePalette";
 import { cn } from "@/lib/utils";
 
 interface HeapTimingHUDProps {
@@ -29,6 +30,7 @@ interface HeapSweepSnapshot {
 }
 
 export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
+  const st = useStageTheme();
   const [sweep, setSweep] = useState<HeapSweepSnapshot | null>(null);
 
   const handleRunSweep = (presorted: boolean) => {
@@ -41,20 +43,25 @@ export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
   return (
     <div className="space-y-4">
       {/* Plain-English Worst-Case Guarantee Card */}
-      <div className="rounded-lg border border-white/8 bg-[#14161b] p-3.5">
+      <div className="glass-subtle rounded-lg p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded border border-[#4fd1c5]/40 bg-[#4fd1c5]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#8ae6dc]">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold",
+              st.sortedBadgeClass
+            )}
+          >
             <ShieldCheck className="h-3.5 w-3.5" />
             Worst-Case Guarantee
           </span>
           <span className="font-mono text-xs font-semibold text-white">Always O(n log n)</span>
         </div>
         <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
-          Unlike Quick Sort, Binary Heap Sort never slows down to <strong className="text-white">O(n²)</strong> — even if the list is already sorted or reversed. Phase 1 builds the heap in linear <strong className="text-[#4fd1c5]">O(n)</strong> time, and Phase 2 sorts in guaranteed <strong className="text-white">O(n log n)</strong>.
+          Unlike Quick Sort, Binary Heap Sort never slows down to <strong className="text-white">O(n²)</strong> — even if the list is already sorted or reversed. Phase 1 builds the heap in linear <strong className={st.sortedTextClass}>O(n)</strong> time, and Phase 2 sorts in guaranteed <strong className="text-white">O(n log n)</strong>.
         </p>
 
         <div className="mt-3 space-y-1 border-t border-white/8 pt-2.5 font-mono text-[11px]">
-          <div className="flex justify-between text-[#4fd1c5]">
+          <div className={cn("flex justify-between", st.sortedTextClass)}>
             <span>Phase 1 Build · 2(n − lg(n+1))</span>
             <span className="tabular-nums">≤ {run.closedFormBuildOps} ops</span>
           </div>
@@ -139,11 +146,16 @@ export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
           <button
             type="button"
             onClick={() => handleRunSweep(true)}
+            data-keep-white={sweep && sweep.presorted ? "true" : undefined}
             className={cn(
               "h-8 cursor-pointer rounded-md border px-2.5 text-[11px] font-semibold transition-colors",
               sweep && sweep.presorted
-                ? "border-[#4fd1c5] bg-[#4fd1c5] text-[#14161b]"
-                : "border-[#4fd1c5]/40 bg-[#122022] text-[#8ae6dc] hover:border-[#4fd1c5]"
+                ? st.isLight
+                  ? "border-[#2563eb] bg-[#2563eb] text-white"
+                  : "border-[#5ea4ff] bg-[#5ea4ff] text-[#090b0f]"
+                : st.isLight
+                ? "border-[#2563eb]/35 bg-[#dbeafe]/80 text-[#1d4ed8] hover:border-[#2563eb]"
+                : "border-[#5ea4ff]/40 bg-[#162238] text-[#93c5fd] hover:border-[#5ea4ff]"
             )}
           >
             Test Already Sorted
@@ -160,13 +172,14 @@ export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={sweep.points} margin={{ top: 8, right: 8, left: -12, bottom: 2 }}>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" />
-                  <XAxis dataKey="n" stroke="#64748b" fontSize={10} />
-                  <YAxis stroke="#64748b" fontSize={10} />
+                  <CartesianGrid stroke={st.chart.gridStroke} strokeDasharray="3 3" />
+                  <XAxis dataKey="n" stroke={st.chart.axisStroke} fontSize={10} />
+                  <YAxis stroke={st.chart.axisStroke} fontSize={10} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#0e1117",
-                      borderColor: "rgba(255,255,255,0.12)",
+                      backgroundColor: st.chart.tooltipBg,
+                      borderColor: st.chart.tooltipBorder,
+                      color: st.chart.tooltipText,
                       borderRadius: "8px",
                       fontSize: "11px",
                       fontFamily: "monospace",
@@ -177,7 +190,7 @@ export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
                     type="monotone"
                     dataKey="measuredComparisons"
                     name="Total Measured"
-                    stroke="#ebe2be"
+                    stroke={st.chart.seriesPrimary}
                     strokeWidth={2}
                     dot={{ r: 2.5 }}
                   />
@@ -185,7 +198,7 @@ export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
                     type="monotone"
                     dataKey="buildComparisons"
                     name="Phase 1 Build O(n)"
-                    stroke="#4fd1c5"
+                    stroke={st.chart.seriesBlue}
                     strokeWidth={1.8}
                     dot={{ r: 2 }}
                   />
@@ -193,7 +206,7 @@ export function HeapTimingHUD({ run, step }: HeapTimingHUDProps) {
                     type="monotone"
                     dataKey="theoreticalWorstNLogN"
                     name="2 n lg n Ceiling"
-                    stroke="#e6b333"
+                    stroke={st.chart.seriesGold}
                     strokeWidth={1.4}
                     strokeDasharray="4 4"
                     dot={false}

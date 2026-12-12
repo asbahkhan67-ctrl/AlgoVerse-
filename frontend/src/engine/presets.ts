@@ -33,7 +33,7 @@ export const QUICKSORT_PRESETS: DatasetPreset[] = [
     id: "slide-21-presorted-trap",
     label: "Worst-Case Scenario — Already Sorted (9)",
     shortTag: "Worst Case",
-    sourceNote: "Quick Sort PDF Pages 21–23 — Already sorted triggers slow O(n²)",
+    sourceNote: "Already sorted input triggers slow O(n²) with leftmost pivot",
     dataType: "integer",
     items: [10, 20, 30, 40, 50, 60, 70, 80, 90],
   },
@@ -41,23 +41,23 @@ export const QUICKSORT_PRESETS: DatasetPreset[] = [
     id: "slide-24-reverse-trap",
     label: "Worst-Case Scenario — Reverse Order (9)",
     shortTag: "Reverse Worst",
-    sourceNote: "Quick Sort PDF Pages 24–26 — Reverse sorted triggers slow O(n²)",
+    sourceNote: "Reverse sorted input triggers slow O(n²) with leftmost pivot",
     dataType: "integer",
     items: [90, 80, 70, 60, 50, 40, 30, 20, 10],
   },
   {
     id: "slide-7-integers",
-    label: "Textbook Slide 7 — Classic Integers (10)",
-    shortTag: "Slide 7",
-    sourceNote: "Quick Sort PDF Pages 7–13",
+    label: "Classic Integers (10)",
+    shortTag: "Classic 10",
+    sourceNote: "Mixed 10-number partitioning example",
     dataType: "integer",
     items: [34, 61, 30, 65, 33, 59, 18, 10, 15, 45],
   },
   {
     id: "slide-15-strings",
-    label: "Textbook Slide 15 — Names List (14)",
+    label: "Names List (14)",
     shortTag: "Names (Strings)",
-    sourceNote: "Quick Sort PDF Page 15",
+    sourceNote: "Alphabetical string sorting demo",
     dataType: "string",
     items: [
       "Baqi",
@@ -182,3 +182,110 @@ export function generateSyntheticDataset(
 
   return nums;
 }
+
+export const MERGESORT_PRESETS: DatasetPreset[] = [
+  {
+    id: "merge-classic-10",
+    label: "Balanced Divide (10)",
+    shortTag: "Classic 10",
+    sourceNote: "Clean power-of-2-like divide & merge trace",
+    dataType: "integer",
+    items: [38, 27, 43, 3, 9, 82, 10, 56, 19, 41],
+  },
+  {
+    id: "merge-already-sorted",
+    label: "Already Sorted — Still O(n log n)",
+    shortTag: "Already Sorted",
+    sourceNote: "Merge Sort always divides symmetrically — same O(n log n) guarantee",
+    dataType: "integer",
+    items: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+  },
+  {
+    id: "merge-reverse-12",
+    label: "Reverse Order (12)",
+    shortTag: "Reverse Order",
+    sourceNote: "Right-half picks cascade cleanly while preserving O(n log n)",
+    dataType: "integer",
+    items: [96, 88, 79, 71, 63, 55, 47, 39, 31, 22, 14, 6],
+  },
+  {
+    id: "merge-duplicates",
+    label: "Repeated Keys (Stability)",
+    shortTag: "Many Duplicates",
+    sourceNote: "Demonstrates equal left-first stability when merging",
+    dataType: "integer",
+    items: [40, 20, 40, 10, 20, 30, 10, 40, 20, 30],
+  },
+  {
+    id: "merge-names-10",
+    label: "Names Example (10)",
+    shortTag: "Names (Strings)",
+    sourceNote: "Alphabetical stable merge across string keys",
+    dataType: "string",
+    items: ["Tariq", "Asif", "Zaka", "Baqi", "Nadia", "Hamid", "Farah", "Kamal", "Sadia", "Omar"],
+  },
+  {
+    id: "merge-large-36",
+    label: "Larger Dataset — 36 Numbers",
+    shortTag: "36 Items",
+    sourceNote: "Scalable divide & merge tree with Focus / All camera zoom",
+    dataType: "integer",
+    items: QUICKSORT_PRESETS.find((p) => p.id === "large-random-36")?.items.slice() ?? [
+      68, 12, 95, 41, 27, 83, 19, 54, 76, 33, 89, 5,
+    ],
+  },
+];
+
+export const INSERTIONSORT_PRESETS: DatasetPreset[] = [
+  {
+    id: "insert-nearly-sorted",
+    label: "Nearly Sorted — Best Case O(n)",
+    shortTag: "Best Case (O(n))",
+    sourceNote: "Only 2 adjacent inversions — finishes almost instantly",
+    dataType: "integer",
+    items: [10, 20, 40, 30, 50, 60, 80, 70, 90, 100],
+  },
+  {
+    id: "insert-average-10",
+    label: "Average Mixed Numbers (10)",
+    shortTag: "Average Case",
+    sourceNote: "Each incoming key shifts roughly halfway through the sorted prefix",
+    dataType: "integer",
+    items: [44, 18, 72, 29, 91, 13, 65, 37, 84, 52],
+  },
+  {
+    id: "insert-reverse-worst",
+    label: "Reverse Order — Worst-Case O(n²)",
+    shortTag: "Worst Case (O(n²))",
+    sourceNote: "Every incoming key bubbles all the way to A[1]",
+    dataType: "integer",
+    items: [90, 80, 70, 60, 50, 40, 30, 20, 10],
+  },
+  {
+    id: "insert-already-sorted",
+    label: "Already Sorted — 0 Shifts",
+    shortTag: "Already Sorted",
+    sourceNote: "Single pass check with zero swaps",
+    dataType: "integer",
+    items: [12, 24, 36, 48, 60, 72, 84, 96, 108, 120],
+  },
+  {
+    id: "insert-names-10",
+    label: "Names Example (10)",
+    shortTag: "Names (Strings)",
+    sourceNote: "Prefix insertion across alphabetical names",
+    dataType: "string",
+    items: ["Nadia", "Asif", "Bilal", "Faisal", "Amna", "Kamran", "Sana", "Tariq", "Hira", "Zain"],
+  },
+  {
+    id: "insert-large-32",
+    label: "32 Mixed Numbers",
+    shortTag: "32 Items",
+    sourceNote: "Watch sorted prefix sweep right across 32 keys",
+    dataType: "integer",
+    items: generateSyntheticDataset(32, "random", "integer").map((_, i) =>
+      ((i * 37 + 19) % 89) + 10
+    ),
+  },
+];
+

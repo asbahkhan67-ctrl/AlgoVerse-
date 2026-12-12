@@ -7,14 +7,15 @@ import {
   BarChart2,
   Code2,
   Download,
+  Focus,
   Gauge,
   LayoutGrid,
+  Maximize2,
   Settings2,
   Shuffle,
   Upload,
 } from "lucide-react";
 import { DataInputPanel } from "@/components/simulator/DataInputPanel";
-import { PlaybackScrubber } from "@/components/simulator/PlaybackScrubber";
 import { PseudocodeTracePanel } from "@/components/simulator/PseudocodeTracePanel";
 import { QuickSortStage, type StageVisualMode } from "@/components/simulator/QuickSortStage";
 import {
@@ -22,6 +23,8 @@ import {
   SaveRunAndHistoryButtons,
   useSavedRunsHistory,
 } from "@/components/simulator/SavedRunsPanel";
+import { SimulatorViewportShell } from "@/components/simulator/SimulatorViewportShell";
+import type { TreeFocusMode } from "@/components/simulator/SplitTreeDiagram";
 import { StageTimingHUD } from "@/components/simulator/StageTimingHUD";
 import { QUICKSORT_PRESETS } from "@/engine/presets";
 import { generateQuickSortTrace } from "@/engine/quicksort";
@@ -49,7 +52,7 @@ const QUICK_SCENARIOS = [
   { presetId: "best-case-balanced", label: "Best Case", hint: "Balanced splits · Fast" },
   { presetId: "average-case-random", label: "Average Case", hint: "Random order · Typical" },
   { presetId: "slide-21-presorted-trap", label: "Worst-Case Scenario", hint: "Already sorted · Slow O(n²)" },
-  { presetId: "slide-15-strings", label: "Names Example", hint: "Text sorting (PDF Slide 15)" },
+  { presetId: "slide-15-strings", label: "Names Example", hint: "Alphabetical string sorting demo" },
   { presetId: "large-random-36", label: "36 Items", hint: "Larger bar view" },
 ] as const;
 
@@ -69,6 +72,7 @@ export function QuickSortStudio() {
   const [scheme, setScheme] = useState<PartitionScheme>("hoare");
   const [pivotStrategy, setPivotStrategy] = useState<PivotStrategy>("leftmost");
   const [visualMode, setVisualMode] = useState<StageVisualMode>("tiles");
+  const [treeFocusMode, setTreeFocusMode] = useState<TreeFocusMode>("auto");
   const [inspectorTab, setInspectorTab] = useState<"code" | "complexity">("code");
   const [showDataDrawer, setShowDataDrawer] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -242,11 +246,11 @@ export function QuickSortStudio() {
     cls.scenarioLabel === "Worst-Case Scenario"
       ? "border-[#d95f43]/40 bg-[#d95f43]/12 text-[#f19b85]"
       : cls.scenarioLabel === "Best Case"
-      ? "border-[#4fd1c5]/35 bg-[#4fd1c5]/10 text-[#8ae6dc]"
+      ? "border-[#5ea4ff]/35 bg-[#5ea4ff]/12 text-[#93c5fd]"
       : "border-white/12 bg-white/5 text-slate-200";
 
   return (
-    <div className="min-h-screen bg-[#07090d] pt-24 pb-16">
+    <div className="min-h-screen bg-transparent pt-24 pb-16">
       <div className="mx-auto max-w-[1360px] space-y-4 px-4 sm:px-6">
         {/* Clean Single Header Row */}
         <div className="flex flex-col justify-between gap-4 border-b border-white/8 pb-4 lg:flex-row lg:items-center">
@@ -339,7 +343,7 @@ export function QuickSortStudio() {
 
         {/* Collapsible Advanced Options Bar (Hidden by default so screen stays clean!) */}
         {showSettings && (
-          <div className="rounded-xl border border-white/10 bg-[#0e1117] px-4 py-3 text-xs">
+          <div className="glass-panel rounded-xl px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-4">
                 {mode === "quicksort-hoare" && (
@@ -545,15 +549,14 @@ export function QuickSortStudio() {
 
         {/* Calm 2-Column Main Workbench */}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          {/* LEFT: Primary Matte Studio Stage + Simple Playback Controls */}
-          <div className="flex flex-col gap-3.5 xl:col-span-8">
-            <div className="overflow-hidden rounded-xl border border-white/10 bg-[#17191e]">
-              {/* Minimal Stage Header Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-[#121419] px-4 py-2.5">
-                <span className="truncate font-mono text-xs text-slate-300">
-                  {currentStep.stageLabel}
-                </span>
+          {/* LEFT: Primary Matte Studio Stage + Fullscreen/Zoom Shell + Playback */}
+          <div className="xl:col-span-8">
+            {(() => {
+              const isLargeTree = currentStep.recursionTree.length > 12 || items.length > 16;
+              const effectiveFocus =
+                treeFocusMode === "focus" || (treeFocusMode === "auto" && isLargeTree);
 
+              const viewModeToggle = (
                 <div className="inline-flex rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
                   <button
                     type="button"
@@ -583,45 +586,105 @@ export function QuickSortStudio() {
                     Matte Bars
                   </button>
                 </div>
-              </div>
+              );
 
-              {/* Clean Visualizer Stage */}
-              <div className="min-h-[430px] sm:min-h-[490px]">
-                {items.length === 0 ? (
-                  <div className="flex h-[430px] flex-col items-center justify-center gap-2 p-6 text-center">
-                    <p className="font-display text-lg font-medium text-white">No items yet</p>
-                    <p className="text-xs text-slate-400">
-                      Pick a scenario above or click <strong>Edit / Upload Data</strong> to add numbers or names.
-                    </p>
-                  </div>
-                ) : (
-                  <QuickSortStage
-                    step={currentStep}
-                    dataType={dataType}
-                    mode={mode}
-                    visualMode={visualMode}
-                  />
-                )}
-              </div>
-            </div>
+              const fullscreenBottomLeftControls = (
+                <>
+                  {viewModeToggle}
+                  {visualMode === "tiles" && mode === "quicksort-hoare" && (
+                    <div className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
+                      <button
+                        type="button"
+                        disabled={!isLargeTree}
+                        onClick={() => setTreeFocusMode("focus")}
+                        title={
+                          isLargeTree
+                            ? "Focus camera onto active split branch"
+                            : "Full tree already fits cleanly for smaller arrays"
+                        }
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1 rounded px-2 transition-colors",
+                          !isLargeTree
+                            ? "cursor-not-allowed text-slate-600"
+                            : effectiveFocus
+                            ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+                            : "cursor-pointer text-slate-400 hover:text-white"
+                        )}
+                      >
+                        <Focus className="h-3 w-3" />
+                        Focus
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isLargeTree}
+                        onClick={() => setTreeFocusMode("full")}
+                        className={cn(
+                          "inline-flex h-7 items-center gap-1 rounded px-2 transition-colors",
+                          !isLargeTree
+                            ? "cursor-not-allowed text-slate-600"
+                            : !effectiveFocus
+                            ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+                            : "cursor-pointer text-slate-400 hover:text-white"
+                        )}
+                      >
+                        <Maximize2 className="h-3 w-3" />
+                        Full Tree
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
 
-            {/* Clean Playback Scrubber & Transport */}
-            <PlaybackScrubber
-              steps={run.steps}
-              currentIndex={safeIndex}
-              isPlaying={isPlaying}
-              speedMs={speedMs}
-              onSeek={(idx) => {
-                setIsPlaying(false);
-                setCurrentIndex(idx);
-              }}
-              onTogglePlay={handleTogglePlay}
-              onSpeedChange={setSpeedMs}
-            />
+              return (
+                <SimulatorViewportShell
+                  title="Quick Sort Visualizer"
+                  stageLabel={currentStep.stageLabel}
+                  stepDescription={currentStep.description}
+                  headerControls={viewModeToggle}
+                  fullscreenBottomLeftControls={fullscreenBottomLeftControls}
+                  normalBodyHeightClass="h-[520px] sm:h-[540px]"
+                  playbackProps={{
+                    steps: run.steps,
+                    currentIndex: safeIndex,
+                    isPlaying,
+                    speedMs,
+                    onSeek: (idx) => {
+                      setIsPlaying(false);
+                      setCurrentIndex(idx);
+                    },
+                    onTogglePlay: handleTogglePlay,
+                    onSpeedChange: setSpeedMs,
+                  }}
+                >
+                  {({ isFullscreen, zoom, resetSignal }) =>
+                    items.length === 0 ? (
+                      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+                        <p className="font-display text-lg font-medium text-white">No items yet</p>
+                        <p className="text-xs text-slate-400">
+                          Pick a scenario above or click <strong>Edit / Upload Data</strong> to add numbers or names.
+                        </p>
+                      </div>
+                    ) : (
+                      <QuickSortStage
+                        step={currentStep}
+                        dataType={dataType}
+                        mode={mode}
+                        visualMode={visualMode}
+                        treeMode={treeFocusMode}
+                        onTreeModeChange={(m) => setTreeFocusMode(m)}
+                        hideTreeControls={isFullscreen}
+                        zoom={zoom}
+                        resetSignal={resetSignal}
+                      />
+                    )
+                  }
+                </SimulatorViewportShell>
+              );
+            })()}
           </div>
 
-          {/* RIGHT: Clean 2-Tab Inspector (Code Trace | Speed & Complexity) */}
-          <div className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0e1117] xl:col-span-4">
+          {/* RIGHT: Clean 2-Tab Inspector (Locked desktop height matches workbench to prevent jump) */}
+          <div className="glass-panel flex flex-col overflow-hidden rounded-xl xl:col-span-4 xl:h-[714px]">
             {/* Simple 2-Tab Bar */}
             <div className="grid grid-cols-2 border-b border-white/8 bg-[#0b0d12] p-1 font-mono text-xs">
               <button

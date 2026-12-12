@@ -1,7 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Loader2, Server, Shuffle, Swords, Trophy, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  BarChart2,
+  Focus,
+  GitFork,
+  Loader2,
+  Maximize2,
+  Server,
+  Shuffle,
+  Swords,
+  Trophy,
+  Upload,
+} from "lucide-react";
 import {
   CartesianGrid,
   Legend,
@@ -13,13 +24,19 @@ import {
   YAxis,
 } from "recharts";
 import { DataInputPanel } from "@/components/simulator/DataInputPanel";
-import { PlaybackScrubber } from "@/components/simulator/PlaybackScrubber";
 import {
+  algorithmSupportsTree,
   RACE_ALGORITHM_OPTIONS,
   RaceViewport,
   type RaceBadgeTone,
   type RaceFinishRank,
+  type RaceLaneViewMode,
 } from "@/components/simulator/RaceViewport";
+import {
+  SimulatorViewportShell,
+  useIsClient,
+} from "@/components/simulator/SimulatorViewportShell";
+import type { TreeFocusMode } from "@/components/simulator/SplitTreeDiagram";
 import { generateHeapSortTrace } from "@/engine/heapsort";
 import { generateInsertionSortTrace } from "@/engine/insertionsort";
 import { generateMergeSortTrace } from "@/engine/mergesort";
@@ -40,6 +57,7 @@ import {
   type BenchmarkDistribution,
   type ServerBenchmarkResponse,
 } from "@/lib/api";
+import { useStageTheme } from "@/lib/themePalette";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/useAuthStore";
 
@@ -94,7 +112,26 @@ const RACE_SCENARIOS: RaceScenario[] = [
   },
 ];
 
+const DEFAULT_ALGO_CYCLE: RaceAlgorithmId[] = [
+  "quicksort-hoare",
+  "heapsort",
+  "mergesort",
+  "insertion-sort",
+];
+
+const LANE_LETTERS = ["Lane A", "Lane B", "Lane C", "Lane D"] as const;
+
+interface RaceLaneConfig {
+  id: string;
+  algorithm: RaceAlgorithmId;
+  viewMode: RaceLaneViewMode;
+  treeFocus: TreeFocusMode;
+}
+
 interface RaceLaneRun {
+  id: string;
+  laneLabel: string;
+  config: RaceLaneConfig;
   algorithm: RaceAlgorithmId;
   label: string;
   shortLabel: string;
@@ -122,7 +159,6 @@ function mapExtraSortBadge(result: ExtraSortRunResult): {
       badgeTone: "guaranteed",
     };
   }
-
   const isLinear =
     result.expectedAsymptotic === "O(n)" || result.expectedAsymptotic === "Θ(n)";
   if (result.scenarioLabel === "Best Case" || isLinear) {
@@ -147,7 +183,7 @@ function runRaceAlgorithm(
   algorithm: RaceAlgorithmId,
   items: DataItem[],
   dataType: DataValueType
-): RaceLaneRun {
+): Omit<RaceLaneRun, "id" | "laneLabel" | "config"> {
   const meta = getAlgoMeta(algorithm);
 
   if (algorithm === "quicksort-hoare") {
@@ -259,56 +295,52 @@ function operationPriority(op: StepOperation): number {
   }
 }
 
-function formatEdgePill(
-  leftVal: number,
-  rightVal: number,
-  leftName: string,
-  rightName: string,
+function computeMetricLeader(
+  runs: RaceLaneRun[],
+  getValue: (run: RaceLaneRun) => number,
   unit: string,
-  isMirror: boolean
-): { text: string; tone: "left" | "right" | "tie" } {
-  if (isMirror || Math.abs(leftVal - rightVal) < 0.05) {
-    return { text: "Tie", tone: "tie" };
+  allMirror: boolean
+): { text: string; isTie: boolean } {
+  if (runs.length === 0 || allMirror) {
+    return { text: "Tie", isTie: true };
   }
-  const leftBetter = leftVal < rightVal;
-  const winner = leftBetter ? leftName : rightName;
-  const low = Math.min(leftVal, rightVal);
-  const high = Math.max(leftVal, rightVal);
-  if (low > 0 && high / low >= 1.2) {
+  const scored = runs.map((r) => ({ run: r, val: getValue(r) }));
+  scored.sort((a, b) => a.val - b.val);
+  const best = scored[0];
+  const second = scored[1];
+  if (!second || Math.abs(second.val - best.val) < 0.05) {
+    return { text: "Tie", isTie: true };
+  }
+  if (best.val > 0 && second.val / best.val >= 1.2) {
     return {
-      text: `${winner} · ${(high / low).toFixed(1)}× less ${unit}`,
-      tone: leftBetter ? "left" : "right",
+      text: `${best.run.shortLabel} · ${(second.val / best.val).toFixed(1)}× less ${unit}`,
+      isTie: false,
     };
   }
-  const diff = high - low;
-  const formattedDiff = Number.isInteger(diff) ? String(diff) : diff.toFixed(1);
+  const diff = second.val - best.val;
+  const formatted = Number.isInteger(diff) ? String(diff) : diff.toFixed(1);
   return {
-    text: `${winner} · −${formattedDiff} ${unit}`,
-    tone: leftBetter ? "left" : "right",
+    text: `${best.run.shortLabel} · −${formatted} ${unit}`,
+    isTie: false,
   };
 }
 
-const emptySubscribe = () => () => {};
-
-function useIsClient(): boolean {
-  return useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
-}
-
 /**
- * Side-by-Side Algorithm Race Arena (/arena) in AlgoVerse's calm matte editorial style.
+ * Multi-Algorithm Race Arena (/arena) supporting 2 to 4 simultaneous contenders,
+ * per-lane Bar/Tree views, Fullscreen + Zoom/Pan workbench, multi-column Scoreboard,
+ * and 1k -> 100k Big-Data Server Benchmarks.
  */
 export function RaceArenaStudio() {
   const isClient = useIsClient();
+  const st = useStageTheme();
   const defaultScenario = RACE_SCENARIOS[0];
   const [items, setItems] = useState<DataItem[]>(() => defaultScenario.items.slice());
   const [dataType, setDataType] = useState<DataValueType>(defaultScenario.dataType);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(defaultScenario.id);
-  const [leftAlgo, setLeftAlgo] = useState<RaceAlgorithmId>("quicksort-hoare");
-  const [rightAlgo, setRightAlgo] = useState<RaceAlgorithmId>("heapsort");
+  const [lanes, setLanes] = useState<RaceLaneConfig[]>([
+    { id: "lane-0", algorithm: "quicksort-hoare", viewMode: "bars", treeFocus: "auto" },
+    { id: "lane-1", algorithm: "heapsort", viewMode: "bars", treeFocus: "auto" },
+  ]);
   const [showDataDrawer, setShowDataDrawer] = useState(false);
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -347,44 +379,47 @@ export function RaceArenaStudio() {
     [token]
   );
 
-  const leftRun = useMemo(
-    () => runRaceAlgorithm(leftAlgo, items, dataType),
-    [leftAlgo, items, dataType]
-  );
-  const rightRun = useMemo(
-    () => runRaceAlgorithm(rightAlgo, items, dataType),
-    [rightAlgo, items, dataType]
-  );
+  const laneRuns = useMemo<RaceLaneRun[]>(() => {
+    return lanes.map((cfg, idx) => {
+      const result = runRaceAlgorithm(cfg.algorithm, items, dataType);
+      return {
+        ...result,
+        id: cfg.id,
+        laneLabel: LANE_LETTERS[idx] ?? `Lane ${idx + 1}`,
+        config: cfg,
+      };
+    });
+  }, [lanes, items, dataType]);
 
   const combinedSteps = useMemo<SimulationStep[]>(() => {
-    const leftSteps = leftRun.steps;
-    const rightSteps = rightRun.steps;
-    const len = Math.max(leftSteps.length, rightSteps.length);
+    const len = laneRuns.reduce((m, r) => Math.max(m, r.steps.length), 0);
     if (len === 0) return [];
 
     const timeline: SimulationStep[] = [];
     for (let idx = 0; idx < len; idx++) {
-      const lStep = leftSteps[idx];
-      const rStep = rightSteps[idx];
-      const chosen =
-        lStep && rStep
-          ? operationPriority(lStep.operation) >= operationPriority(rStep.operation)
-            ? lStep
-            : rStep
-          : lStep ?? rStep;
-
-      timeline.push({
-        ...chosen,
-        stepIndex: idx,
-        operation: normalizeOperationForScrubber(chosen.operation),
-      });
+      let chosen: SimulationStep | undefined;
+      let bestPrio = -1;
+      for (const run of laneRuns) {
+        const st = run.steps[idx];
+        if (!st) continue;
+        const prio = operationPriority(st.operation);
+        if (prio > bestPrio) {
+          bestPrio = prio;
+          chosen = st;
+        }
+      }
+      if (chosen) {
+        timeline.push({
+          ...chosen,
+          stepIndex: idx,
+          operation: normalizeOperationForScrubber(chosen.operation),
+        });
+      }
     }
     return timeline;
-  }, [leftRun, rightRun]);
+  }, [laneRuns]);
 
-  const leftLen = leftRun.steps.length;
-  const rightLen = rightRun.steps.length;
-  const totalTimelineSteps = Math.max(1, leftLen, rightLen);
+  const totalTimelineSteps = Math.max(1, combinedSteps.length);
   const maxTimelineIndex = Math.max(0, totalTimelineSteps - 1);
   const safeIndex = Math.min(currentIndex, maxTimelineIndex);
 
@@ -405,6 +440,53 @@ export function RaceArenaStudio() {
 
     return () => window.clearTimeout(timer);
   }, [isPlaying, safeIndex, maxTimelineIndex, speedMs]);
+
+  const handleSetLaneCount = (targetCount: 2 | 3 | 4) => {
+    setIsPlaying(false);
+    setCurrentIndex(0);
+    setLanes((prev) => {
+      if (prev.length === targetCount) return prev;
+      if (prev.length > targetCount) {
+        return prev.slice(0, targetCount);
+      }
+      const next = prev.slice();
+      const used = new Set(next.map((l) => l.algorithm));
+      const allTreeOn = next.length > 0 && next.every((l) => l.viewMode === "tree" || !algorithmSupportsTree(l.algorithm));
+      while (next.length < targetCount) {
+        const nextAlgo =
+          DEFAULT_ALGO_CYCLE.find((a) => !used.has(a)) ??
+          DEFAULT_ALGO_CYCLE[next.length % DEFAULT_ALGO_CYCLE.length];
+        used.add(nextAlgo);
+        next.push({
+          id: `lane-${next.length}-${Date.now()}`,
+          algorithm: nextAlgo,
+          viewMode: allTreeOn && algorithmSupportsTree(nextAlgo) ? "tree" : "bars",
+          treeFocus: "auto",
+        });
+      }
+      return next;
+    });
+  };
+
+  const handleRemoveLane = (laneId: string) => {
+    if (lanes.length <= 2) return;
+    setIsPlaying(false);
+    setCurrentIndex(0);
+    setLanes((prev) => prev.filter((l) => l.id !== laneId));
+  };
+
+  const handleAllViewMode = (mode: RaceLaneViewMode) => {
+    setLanes((prev) =>
+      prev.map((l) => ({
+        ...l,
+        viewMode: mode === "tree" && algorithmSupportsTree(l.algorithm) ? "tree" : "bars",
+      }))
+    );
+  };
+
+  const handleAllTreeFocus = (mode: "focus" | "full") => {
+    setLanes((prev) => prev.map((l) => ({ ...l, treeFocus: mode })));
+  };
 
   const handleSelectScenario = (scenario: RaceScenario) => {
     setIsPlaying(false);
@@ -442,114 +524,195 @@ export function RaceArenaStudio() {
     setIsPlaying(true);
   }, [isPlaying, safeIndex, maxTimelineIndex]);
 
-  const leftClamped = Math.min(safeIndex, Math.max(0, leftLen - 1));
-  const rightClamped = Math.min(safeIndex, Math.max(0, rightLen - 1));
-  const leftFinished = items.length > 0 && leftLen > 0 && safeIndex >= leftLen - 1;
-  const rightFinished = items.length > 0 && rightLen > 0 && safeIndex >= rightLen - 1;
+  // Compute rank per lane (1..4 by fewest steps, or "tie" if matched / mirror)
+  const finishRanks = useMemo<RaceFinishRank[]>(() => {
+    if (items.length === 0) return laneRuns.map(() => null);
+    const lengths = laneRuns.map((r) => r.steps.length);
+    const counts = new Map<number, number>();
+    for (const l of lengths) counts.set(l, (counts.get(l) ?? 0) + 1);
+    const sortedUnique = Array.from(new Set(lengths)).sort((a, b) => a - b);
 
-  const isMirror = leftAlgo === rightAlgo;
-  let leftFinishRank: RaceFinishRank = null;
-  let rightFinishRank: RaceFinishRank = null;
-  if (items.length > 0) {
-    if (isMirror || leftLen === rightLen) {
-      leftFinishRank = "tie";
-      rightFinishRank = "tie";
-    } else if (leftLen < rightLen) {
-      leftFinishRank = 1;
-      rightFinishRank = 2;
-    } else {
-      leftFinishRank = 2;
-      rightFinishRank = 1;
-    }
-  }
-
-  const leftLiveStep = leftRun.steps[leftClamped];
-  const rightLiveStep = rightRun.steps[rightClamped];
-
-  // Clear winner verdict naming the faster algorithm
-  let verdictHeadline = "Load at least 1 key to race two algorithms.";
-  if (items.length > 0) {
-    if (isMirror) {
-      verdictHeadline = `Mirror Match: Both lanes run ${leftRun.label} (${leftLen} steps)`;
-    } else {
-      const cpuDiff = Math.abs(leftRun.totalRealComputeUs - rightRun.totalRealComputeUs);
-      const cpuWinner =
-        cpuDiff < 0.05
-          ? null
-          : leftRun.totalRealComputeUs < rightRun.totalRealComputeUs
-          ? leftRun
-          : rightRun;
-      const cpuLoser = cpuWinner === leftRun ? rightRun : leftRun;
-      const stepWinner =
-        leftLen === rightLen ? null : leftLen < rightLen ? leftRun : rightRun;
-      const stepLow = Math.min(leftLen, rightLen);
-      const stepHigh = Math.max(leftLen, rightLen);
-
-      if (!isClient) {
-        if (stepWinner) {
-          verdictHeadline = `Faster Finish: ${stepWinner.label} finishes in ${stepLow} steps vs ${stepHigh} steps`;
-        } else {
-          verdictHeadline = `Comparing ${leftRun.label} vs ${rightRun.label} (${leftLen} steps)`;
-        }
-      } else if (cpuWinner && stepWinner && cpuWinner.algorithm === stepWinner.algorithm) {
-        const speedup = (
-          cpuLoser.totalRealComputeUs / Math.max(0.1, cpuWinner.totalRealComputeUs)
-        ).toFixed(1);
-        verdictHeadline = `Faster Algorithm: ${cpuWinner.label} (${speedup}× faster real compute · finished #1 in ${stepLow} vs ${stepHigh} steps)`;
-      } else if (cpuWinner && stepWinner) {
-        const speedup = (
-          cpuLoser.totalRealComputeUs / Math.max(0.1, cpuWinner.totalRealComputeUs)
-        ).toFixed(1);
-        verdictHeadline = `Faster Real Compute: ${cpuWinner.label} (${speedup}× faster CPU time) · Finished #1 First: ${stepWinner.label} (${stepLow} vs ${stepHigh} steps)`;
-      } else if (cpuWinner) {
-        const speedup = (
-          cpuLoser.totalRealComputeUs / Math.max(0.1, cpuWinner.totalRealComputeUs)
-        ).toFixed(1);
-        verdictHeadline = `Faster Algorithm: ${cpuWinner.label} (${speedup}× faster real compute · tied at ${leftLen} steps)`;
-      } else if (stepWinner) {
-        verdictHeadline = `Faster Finish: ${stepWinner.label} finished #1 (${stepLow} vs ${stepHigh} steps · real compute tied)`;
-      } else {
-        verdictHeadline = `Dead Heat: ${leftRun.label} and ${rightRun.label} tied at ${leftLen} steps`;
+    return laneRuns.map((r) => {
+      if ((counts.get(r.steps.length) ?? 0) > 1 && sortedUnique.length === 1) {
+        return "tie";
       }
-    }
-  }
+      const rankNum = sortedUnique.indexOf(r.steps.length) + 1;
+      if (rankNum >= 1 && rankNum <= 4) {
+        return rankNum as 1 | 2 | 3 | 4;
+      }
+      return "tie";
+    });
+  }, [laneRuns, items.length]);
 
-  const stepsEdge = formatEdgePill(
-    leftLen,
-    rightLen,
-    leftRun.shortLabel,
-    rightRun.shortLabel,
+  const allMirror =
+    laneRuns.length > 1 &&
+    laneRuns.every((r) => r.algorithm === laneRuns[0].algorithm);
+  const allFinished =
+    items.length > 0 &&
+    laneRuns.every((r) => r.steps.length > 0 && safeIndex >= r.steps.length - 1);
+
+  const verdictHeadline = useMemo(() => {
+    if (items.length === 0 || laneRuns.length === 0) {
+      return "Load at least 1 key to race algorithms.";
+    }
+    if (allMirror) {
+      return `Mirror Match: All ${laneRuns.length} lanes run ${laneRuns[0].label} (${laneRuns[0].steps.length} steps)`;
+    }
+    const bySteps = laneRuns.slice().sort((a, b) => a.steps.length - b.steps.length);
+    const stepWinner = bySteps[0];
+    const stepSecond = bySteps[1];
+
+    if (!isClient) {
+      return `Fastest Finish: ${stepWinner.label} (${stepWinner.steps.length} steps)`;
+    }
+
+    const byCpu = laneRuns
+      .slice()
+      .sort((a, b) => a.totalRealComputeUs - b.totalRealComputeUs);
+    const cpuWinner = byCpu[0];
+    const cpuSlowest = byCpu[byCpu.length - 1];
+    const speedup = (
+      cpuSlowest.totalRealComputeUs / Math.max(0.1, cpuWinner.totalRealComputeUs)
+    ).toFixed(1);
+
+    if (cpuWinner.id === stepWinner.id && stepSecond) {
+      return `Fastest Algorithm: ${cpuWinner.label} (${speedup}× faster than ${cpuSlowest.shortLabel} · finished #1 in ${stepWinner.steps.length} steps)`;
+    }
+    return `Fastest CPU: ${cpuWinner.label} (${cpuWinner.totalRealComputeUs.toFixed(1)} µs) · Finished #1 First: ${stepWinner.label} (${stepWinner.steps.length} steps)`;
+  }, [items.length, laneRuns, allMirror, isClient]);
+
+  const stepsLeader = computeMetricLeader(
+    laneRuns,
+    (r) => r.steps.length,
     "steps",
-    isMirror
+    allMirror
   );
-  const compsEdge = formatEdgePill(
-    leftRun.finalComparisons,
-    rightRun.finalComparisons,
-    leftRun.shortLabel,
-    rightRun.shortLabel,
+  const compsLeader = computeMetricLeader(
+    laneRuns,
+    (r) => r.finalComparisons,
     "cmps",
-    isMirror
+    allMirror
   );
-  const swapsEdge = formatEdgePill(
-    leftRun.finalSwaps,
-    rightRun.finalSwaps,
-    leftRun.shortLabel,
-    rightRun.shortLabel,
+  const swapsLeader = computeMetricLeader(
+    laneRuns,
+    (r) => r.finalSwaps,
     "swaps",
-    isMirror
+    allMirror
   );
-  const cpuEdge = formatEdgePill(
-    leftRun.totalRealComputeUs,
-    rightRun.totalRealComputeUs,
-    leftRun.shortLabel,
-    rightRun.shortLabel,
+  const cpuLeader = computeMetricLeader(
+    laneRuns,
+    (r) => r.totalRealComputeUs,
     "µs",
-    isMirror
+    allMirror
+  );
+
+  const treeCapableLanes = lanes.filter((l) => algorithmSupportsTree(l.algorithm));
+  const anyTreeActive = treeCapableLanes.some((l) => l.viewMode === "tree");
+  const isLargeN = items.length > 15;
+  const anyFocusActive = treeCapableLanes.some(
+    (l) => l.treeFocus === "focus" || (l.treeFocus === "auto" && isLargeN)
+  );
+
+  const allBarsTreesToggle = (
+    <div className="inline-flex rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
+      <button
+        type="button"
+        onClick={() => handleAllViewMode("bars")}
+        className={cn(
+          "inline-flex h-7 cursor-pointer items-center gap-1 rounded px-2.5 transition-colors",
+          !anyTreeActive
+            ? "bg-[#ebe2be] font-semibold text-[#14161b]"
+            : "text-slate-400 hover:text-white"
+        )}
+      >
+        <BarChart2 className="h-3 w-3" />
+        All Bars
+      </button>
+      <button
+        type="button"
+        disabled={treeCapableLanes.length === 0}
+        onClick={() => handleAllViewMode("tree")}
+        title="Switch Quick Sort, Heap Sort, and Merge Sort lanes to Tree view"
+        className={cn(
+          "inline-flex h-7 items-center gap-1 rounded px-2.5 transition-colors",
+          treeCapableLanes.length === 0
+            ? "cursor-not-allowed text-slate-600"
+            : anyTreeActive
+            ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+            : "cursor-pointer text-slate-400 hover:text-white"
+        )}
+      >
+        <GitFork className="h-3 w-3" />
+        All Trees
+      </button>
+    </div>
+  );
+
+  const laneCountControls = (
+    <div className="inline-flex rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
+      {([2, 3, 4] as const).map((cnt) => (
+        <button
+          key={cnt}
+          type="button"
+          onClick={() => handleSetLaneCount(cnt)}
+          className={cn(
+            "inline-flex h-7 cursor-pointer items-center rounded px-2.5 transition-colors",
+            lanes.length === cnt
+              ? "bg-[#ebe2be] font-semibold text-[#14161b]"
+              : "text-slate-400 hover:text-white"
+          )}
+        >
+          {cnt} Lanes
+        </button>
+      ))}
+    </div>
+  );
+
+  const fullscreenBottomLeftControls = (
+    <>
+      {allBarsTreesToggle}
+      {anyTreeActive && (
+        <div className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#0c0e12] p-0.5 font-mono text-[11px]">
+          <button
+            type="button"
+            disabled={!isLargeN}
+            onClick={() => handleAllTreeFocus("focus")}
+            className={cn(
+              "inline-flex h-7 items-center gap-1 rounded px-2 transition-colors",
+              !isLargeN
+                ? "cursor-not-allowed text-slate-600"
+                : anyFocusActive
+                ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+                : "cursor-pointer text-slate-400 hover:text-white"
+            )}
+          >
+            <Focus className="h-3 w-3" />
+            Focus
+          </button>
+          <button
+            type="button"
+            disabled={!isLargeN}
+            onClick={() => handleAllTreeFocus("full")}
+            className={cn(
+              "inline-flex h-7 items-center gap-1 rounded px-2 transition-colors",
+              !isLargeN
+                ? "cursor-not-allowed text-slate-600"
+                : !anyFocusActive
+                ? "cursor-pointer bg-[#ebe2be] font-semibold text-[#14161b]"
+                : "cursor-pointer text-slate-400 hover:text-white"
+            )}
+          >
+            <Maximize2 className="h-3 w-3" />
+            Full Tree
+          </button>
+        </div>
+      )}
+    </>
   );
 
   return (
-    <div className="min-h-screen bg-[#07090d] pt-24 pb-16">
-      <div className="mx-auto max-w-[1360px] space-y-4 px-4 sm:px-6">
+    <div className="min-h-screen bg-transparent pt-24 pb-16">
+      <div className="mx-auto max-w-[1400px] space-y-4 px-4 sm:px-6">
         {/* Header Row */}
         <div className="flex flex-col justify-between gap-4 border-b border-white/8 pb-4 lg:flex-row lg:items-center">
           <div>
@@ -559,15 +722,17 @@ export function RaceArenaStudio() {
               </h1>
               <span className="inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-white/5 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-300">
                 <Swords className="h-3 w-3 text-[#e6b333]" />
-                {items.length} {dataType === "string" ? "strings" : "keys"} · Synchronized Race
+                {items.length} {dataType === "string" ? "strings" : "keys"} · {lanes.length} Contenders
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              Race two sorting algorithms side by side on the exact same dataset — spot O(n²) traps, then shuffle and watch Quick Sort recover.
+              Race 2 to 4 sorting algorithms side by side in Bars or Tree view — spot O(n²) traps, then shuffle and watch Quick Sort recover.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {laneCountControls}
+
             <button
               type="button"
               disabled={items.length < 2}
@@ -635,102 +800,139 @@ export function RaceArenaStudio() {
           />
         )}
 
-        {/* Dual Synchronized Race Lanes — side-by-side from md (768px) upward */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <RaceViewport
-            laneId="race-left"
-            laneLabel="Lane A"
-            algorithm={leftAlgo}
-            onAlgorithmChange={(next) => {
+        {/* Race Arena Workbench inside Fullscreen + Zoom/Pan Shell */}
+        <SimulatorViewportShell
+          title="Algorithm Race Arena"
+          stageLabel={`${lanes.length} Contenders · Step ${safeIndex + 1} of ${totalTimelineSteps}`}
+          stepDescription={verdictHeadline}
+          headerControls={allBarsTreesToggle}
+          fullscreenBottomLeftControls={fullscreenBottomLeftControls}
+          normalBodyHeightClass="h-auto"
+          enableZoomPan
+          playbackProps={{
+            steps: combinedSteps,
+            currentIndex: safeIndex,
+            isPlaying,
+            speedMs,
+            onSeek: (idx) => {
               setIsPlaying(false);
-              setCurrentIndex(0);
-              setLeftAlgo(next);
-            }}
-            steps={leftRun.steps}
-            clampedIndex={leftClamped}
-            dataType={dataType}
-            badgeLabel={leftRun.badgeLabel}
-            badgeTone={leftRun.badgeTone}
-            isFinished={leftFinished}
-            finishRank={leftFinishRank}
-            isClient={isClient}
-          />
-
-          <RaceViewport
-            laneId="race-right"
-            laneLabel="Lane B"
-            algorithm={rightAlgo}
-            onAlgorithmChange={(next) => {
-              setIsPlaying(false);
-              setCurrentIndex(0);
-              setRightAlgo(next);
-            }}
-            steps={rightRun.steps}
-            clampedIndex={rightClamped}
-            dataType={dataType}
-            badgeLabel={rightRun.badgeLabel}
-            badgeTone={rightRun.badgeTone}
-            isFinished={rightFinished}
-            finishRank={rightFinishRank}
-            isClient={isClient}
-          />
-        </div>
-
-        {/* Calm Matte Color Legend */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#0e1117] px-4 py-2 font-mono text-[11px] text-slate-400">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#ebe2be]" /> Unsorted
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#e6b333]" /> Active / Pivot
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#d95f43]" /> Comparing
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#9c7ab8]" /> Swapping
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-[2px] bg-[#38b2ac]" /> Sorted / Finished
-            </span>
-          </div>
-          <span className="text-slate-500">
-            Ticks: <span className="text-[#4fd1c5]">i</span> / <span className="text-[#d95f43]">j</span> pointers
-          </span>
-        </div>
-
-        {/* Synchronized Playback Scrubber */}
-        <PlaybackScrubber
-          steps={combinedSteps}
-          currentIndex={safeIndex}
-          isPlaying={isPlaying}
-          speedMs={speedMs}
-          onSeek={(idx) => {
-            setIsPlaying(false);
-            setCurrentIndex(idx);
+              setCurrentIndex(idx);
+            },
+            onTogglePlay: handleTogglePlay,
+            onSpeedChange: setSpeedMs,
           }}
-          onTogglePlay={handleTogglePlay}
-          onSpeedChange={setSpeedMs}
-        />
+        >
+          {({ isFullscreen, zoom, resetSignal }) => (
+            <div className="space-y-3 p-3 sm:p-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {laneRuns.map((run, idx) => {
+                  const clamped = Math.min(safeIndex, Math.max(0, run.steps.length - 1));
+                  const finished =
+                    items.length > 0 && run.steps.length > 0 && safeIndex >= run.steps.length - 1;
+                  return (
+                    <RaceViewport
+                      key={run.id}
+                      laneId={run.id}
+                      laneLabel={run.laneLabel}
+                      algorithm={run.algorithm}
+                      onAlgorithmChange={(nextAlgo) => {
+                        setIsPlaying(false);
+                        setCurrentIndex(0);
+                        setLanes((prev) =>
+                          prev.map((l) =>
+                            l.id === run.id
+                              ? {
+                                  ...l,
+                                  algorithm: nextAlgo,
+                                  viewMode:
+                                    l.viewMode === "tree" && !algorithmSupportsTree(nextAlgo)
+                                      ? "bars"
+                                      : l.viewMode,
+                                }
+                              : l
+                          )
+                        );
+                      }}
+                      viewMode={run.config.viewMode}
+                      onViewModeChange={(nextMode) =>
+                        setLanes((prev) =>
+                          prev.map((l) => (l.id === run.id ? { ...l, viewMode: nextMode } : l))
+                        )
+                      }
+                      treeFocus={run.config.treeFocus}
+                      onTreeFocusChange={(nextFocus) =>
+                        setLanes((prev) =>
+                          prev.map((l) => (l.id === run.id ? { ...l, treeFocus: nextFocus } : l))
+                        )
+                      }
+                      steps={run.steps}
+                      clampedIndex={clamped}
+                      dataType={dataType}
+                      badgeLabel={run.badgeLabel}
+                      badgeTone={run.badgeTone}
+                      isFinished={finished}
+                      finishRank={finishRanks[idx] ?? null}
+                      isClient={isClient}
+                      canRemove={lanes.length > 2}
+                      onRemove={() => handleRemoveLane(run.id)}
+                      hideTreeControls={isFullscreen}
+                      zoom={zoom}
+                      resetSignal={resetSignal}
+                    />
+                  );
+                })}
+              </div>
 
-        {/* Head-to-Head Scoreboard */}
+              {/* Calm Matte Color Legend */}
+              <div className="glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2 font-mono text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.unsortedBg)} /> Unsorted
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.activeBg)} /> Active / Pivot
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.compareBg)} /> Comparing
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.swapBg)} /> Swapping
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn("h-2.5 w-2.5 rounded-[2px]", st.legend.sortedBoxClass)} /> Sorted / Finished
+                  </span>
+                </div>
+                <span className="text-slate-500">
+                  Ticks: <span className={st.pointerPrimaryClass}>i</span> /{" "}
+                  <span className={st.pointerSecondaryClass}>j</span> pointers
+                </span>
+              </div>
+            </div>
+          )}
+        </SimulatorViewportShell>
+
+        {/* Dynamic Multi-Column Scoreboard */}
         <section
           aria-label="Head-to-Head Scoreboard"
-          className="overflow-hidden rounded-xl border border-white/10 bg-[#0e1117]"
+          className="glass-panel overflow-hidden rounded-xl"
         >
-          <div className="flex flex-col justify-between gap-2 border-b border-white/8 bg-[#121419] px-4 py-3 sm:flex-row sm:items-center">
+          <div className="stage-header flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
               <Trophy className="h-4 w-4 text-[#e6b333]" />
               <h2 className="font-display text-base font-semibold tracking-tight text-white">
-                Head-to-Head Scoreboard
+                Head-to-Head Scoreboard ({lanes.length} Lanes)
               </h2>
               <span className="rounded border border-white/10 bg-[#17191e] px-2 py-0.5 font-mono text-[10px] text-slate-400">
-                {leftFinished && rightFinished ? "Race Complete" : "Live Tally"}
+                {allFinished ? "Race Complete" : "Live Tally"}
               </span>
             </div>
 
-            <div className="rounded-md border border-[#4fd1c5]/30 bg-[#4fd1c5]/10 px-2.5 py-1 font-mono text-[11px] font-medium text-[#8ae6dc]">
+            <div
+              className={cn(
+                "rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium",
+                st.sortedBadgeClass
+              )}
+            >
               {verdictHeadline}
             </div>
           </div>
@@ -745,136 +947,116 @@ export function RaceArenaStudio() {
                 <thead>
                   <tr className="border-b border-white/8 bg-[#101319] text-[10px] uppercase tracking-[0.12em] text-slate-500">
                     <th className="px-4 py-2.5 font-medium">Metric</th>
-                    <th className="px-4 py-2.5 font-medium text-[#ebe2be]">
-                      Lane A · {leftRun.label}
-                    </th>
-                    <th className="px-4 py-2.5 font-medium text-[#ebe2be]">
-                      Lane B · {rightRun.label}
-                    </th>
-                    <th className="px-4 py-2.5 font-medium">Advantage</th>
+                    {laneRuns.map((run) => (
+                      <th key={run.id} className="px-4 py-2.5 font-medium text-[#ebe2be]">
+                        {run.laneLabel} · {run.shortLabel}
+                      </th>
+                    ))}
+                    <th className="px-4 py-2.5 font-medium">Leader</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/6">
                   <tr>
                     <td className="px-4 py-3 text-slate-300">Total Steps</td>
-                    <td className="px-4 py-3 font-semibold text-white tabular-nums">
-                      {leftLen}{" "}
-                      <span className="font-normal text-slate-500">
-                        (at {leftClamped + 1})
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-white tabular-nums">
-                      {rightLen}{" "}
-                      <span className="font-normal text-slate-500">
-                        (at {rightClamped + 1})
-                      </span>
-                    </td>
+                    {laneRuns.map((run) => {
+                      const clamped = Math.min(safeIndex, Math.max(0, run.steps.length - 1));
+                      return (
+                        <td key={run.id} className="px-4 py-3 font-semibold text-white tabular-nums">
+                          {run.steps.length}{" "}
+                          <span className="font-normal text-slate-500">(at {clamped + 1})</span>
+                        </td>
+                      );
+                    })}
                     <td className="px-4 py-3">
                       <span
                         className={cn(
                           "inline-block rounded border px-2 py-0.5 text-[11px]",
-                          stepsEdge.tone === "tie"
-                            ? "border-white/10 bg-white/5 text-slate-400"
-                            : "border-[#4fd1c5]/30 bg-[#4fd1c5]/10 text-[#8ae6dc]"
+                          stepsLeader.isTie ? "border-white/10 bg-white/5 text-slate-400" : st.sortedBadgeClass
                         )}
                       >
-                        {stepsEdge.text}
+                        {stepsLeader.text}
                       </span>
                     </td>
                   </tr>
 
                   <tr>
                     <td className="px-4 py-3 text-slate-300">Comparisons</td>
-                    <td className="px-4 py-3 font-semibold text-[#ebe2be] tabular-nums">
-                      {leftLiveStep?.metrics.comparisons ?? 0}{" "}
-                      <span className="font-normal text-slate-500">
-                        / {leftRun.finalComparisons} total
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-[#ebe2be] tabular-nums">
-                      {rightLiveStep?.metrics.comparisons ?? 0}{" "}
-                      <span className="font-normal text-slate-500">
-                        / {rightRun.finalComparisons} total
-                      </span>
-                    </td>
+                    {laneRuns.map((run) => {
+                      const clamped = Math.min(safeIndex, Math.max(0, run.steps.length - 1));
+                      const live = run.steps[clamped]?.metrics.comparisons ?? 0;
+                      return (
+                        <td key={run.id} className="px-4 py-3 font-semibold text-[#ebe2be] tabular-nums">
+                          {live}{" "}
+                          <span className="font-normal text-slate-500">/ {run.finalComparisons}</span>
+                        </td>
+                      );
+                    })}
                     <td className="px-4 py-3">
                       <span
                         className={cn(
                           "inline-block rounded border px-2 py-0.5 text-[11px]",
-                          compsEdge.tone === "tie"
-                            ? "border-white/10 bg-white/5 text-slate-400"
-                            : "border-[#4fd1c5]/30 bg-[#4fd1c5]/10 text-[#8ae6dc]"
+                          compsLeader.isTie ? "border-white/10 bg-white/5 text-slate-400" : st.sortedBadgeClass
                         )}
                       >
-                        {compsEdge.text}
+                        {compsLeader.text}
                       </span>
                     </td>
                   </tr>
 
                   <tr>
-                    <td className="px-4 py-3 text-slate-300">Swaps</td>
-                    <td className="px-4 py-3 font-semibold text-[#bfa2d6] tabular-nums">
-                      {leftLiveStep?.metrics.swaps ?? 0}{" "}
-                      <span className="font-normal text-slate-500">
-                        / {leftRun.finalSwaps} total
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-[#bfa2d6] tabular-nums">
-                      {rightLiveStep?.metrics.swaps ?? 0}{" "}
-                      <span className="font-normal text-slate-500">
-                        / {rightRun.finalSwaps} total
-                      </span>
-                    </td>
+                    <td className="px-4 py-3 text-slate-300">Swaps / Writes</td>
+                    {laneRuns.map((run) => {
+                      const clamped = Math.min(safeIndex, Math.max(0, run.steps.length - 1));
+                      const live = run.steps[clamped]?.metrics.swaps ?? 0;
+                      return (
+                        <td key={run.id} className="px-4 py-3 font-semibold text-[#bfa2d6] tabular-nums">
+                          {live}{" "}
+                          <span className="font-normal text-slate-500">/ {run.finalSwaps}</span>
+                        </td>
+                      );
+                    })}
                     <td className="px-4 py-3">
                       <span
                         className={cn(
                           "inline-block rounded border px-2 py-0.5 text-[11px]",
-                          swapsEdge.tone === "tie"
-                            ? "border-white/10 bg-white/5 text-slate-400"
-                            : "border-[#4fd1c5]/30 bg-[#4fd1c5]/10 text-[#8ae6dc]"
+                          swapsLeader.isTie ? "border-white/10 bg-white/5 text-slate-400" : st.sortedBadgeClass
                         )}
                       >
-                        {swapsEdge.text}
+                        {swapsLeader.text}
                       </span>
                     </td>
                   </tr>
 
                   <tr>
                     <td className="px-4 py-3 text-slate-300">Total Real Compute (µs)</td>
-                    <td className="px-4 py-3 font-semibold text-[#4fd1c5] tabular-nums">
-                      {isClient ? (
-                        <>
-                          {leftRun.totalRealComputeUs.toFixed(1)} µs{" "}
-                          <span className="font-normal text-slate-500">
-                            ({(leftLiveStep?.metrics.cumulativeRealUs ?? 0).toFixed(1)} µs live)
-                          </span>
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-[#4fd1c5] tabular-nums">
-                      {isClient ? (
-                        <>
-                          {rightRun.totalRealComputeUs.toFixed(1)} µs{" "}
-                          <span className="font-normal text-slate-500">
-                            ({(rightLiveStep?.metrics.cumulativeRealUs ?? 0).toFixed(1)} µs live)
-                          </span>
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
+                    {laneRuns.map((run) => {
+                      const clamped = Math.min(safeIndex, Math.max(0, run.steps.length - 1));
+                      const liveUs = run.steps[clamped]?.metrics.cumulativeRealUs ?? 0;
+                      return (
+                        <td key={run.id} className={cn("px-4 py-3 font-semibold tabular-nums", st.sortedTextClass)}>
+                          {isClient ? (
+                            <>
+                              {run.totalRealComputeUs.toFixed(1)} µs{" "}
+                              <span className="font-normal text-slate-500">
+                                ({liveUs.toFixed(1)} µs)
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      );
+                    })}
                     <td className="px-4 py-3">
                       <span
                         className={cn(
                           "inline-block rounded border px-2 py-0.5 text-[11px]",
-                          !isClient || cpuEdge.tone === "tie"
+                          !isClient || cpuLeader.isTie
                             ? "border-white/10 bg-white/5 text-slate-400"
                             : "border-[#e6b333]/35 bg-[#e6b333]/12 text-[#f2dfab]"
                         )}
                       >
-                        {isClient ? cpuEdge.text : "Measuring..."}
+                        {isClient ? cpuLeader.text : "Measuring..."}
                       </span>
                     </td>
                   </tr>
@@ -887,12 +1069,12 @@ export function RaceArenaStudio() {
         {/* Big-Data Server Benchmark (1k -> 100k Items) */}
         <section
           aria-label="Big-Data Server Benchmark"
-          className="overflow-hidden rounded-xl border border-white/10 bg-[#0e1117]"
+          className="glass-panel overflow-hidden rounded-xl"
         >
-          <div className="flex flex-col justify-between gap-3 border-b border-white/8 bg-[#121419] px-4 py-3 sm:flex-row sm:items-center">
+          <div className="stage-header flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <Server className="h-4 w-4 text-[#4fd1c5]" />
+                <Server className={cn("h-4 w-4", st.sortedTextClass)} />
                 <h2 className="font-display text-base font-semibold tracking-tight text-white">
                   Big-Data Server Benchmark (1k → 100k Items)
                 </h2>
@@ -934,6 +1116,7 @@ export function RaceArenaStudio() {
                   setFocusFastBench(false);
                   void handleRunServerBenchmark("presorted");
                 }}
+                data-keep-white={benchmarkResult?.distribution === "presorted" ? "true" : undefined}
                 className={cn(
                   "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                   benchmarkResult?.distribution === "presorted"
@@ -954,7 +1137,7 @@ export function RaceArenaStudio() {
                   className={cn(
                     "inline-flex h-9 cursor-pointer items-center rounded-lg border px-3 font-mono text-[11px] font-medium transition-colors",
                     focusFastBench
-                      ? "border-[#4fd1c5]/50 bg-[#122022] text-[#8ae6dc]"
+                      ? st.sortedBadgeClass
                       : "border-white/12 bg-[#141821] text-slate-300 hover:border-white/25 hover:text-white"
                   )}
                 >
@@ -968,7 +1151,7 @@ export function RaceArenaStudio() {
             {(benchmarkOffline || (hydrated && !backendOnline && !benchmarkResult)) && (
               <div className="rounded-lg border border-white/10 bg-[#12151d] px-3.5 py-2.5 font-mono text-xs text-slate-300">
                 Backend API (:8000) is not running — start both servers with{" "}
-                <code className="text-[#4fd1c5]">.\start-algoverse.ps1</code> or{" "}
+                <code className={st.sortedTextClass}>.\Start-AlgoVerse.bat</code> or{" "}
                 <code className="text-[#ebe2be]">uvicorn app.main:app --port 8000</code>{" "}
                 to run 100k benchmarks.
               </div>
@@ -995,10 +1178,10 @@ export function RaceArenaStudio() {
                       data={benchmarkResult.points}
                       margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
                     >
-                      <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" />
+                      <CartesianGrid stroke={st.chart.gridStroke} strokeDasharray="3 3" />
                       <XAxis
                         dataKey="n"
-                        stroke="#64748b"
+                        stroke={st.chart.axisStroke}
                         fontSize={11}
                         tickFormatter={(val) =>
                           Number(val) >= 1000
@@ -1007,14 +1190,15 @@ export function RaceArenaStudio() {
                         }
                       />
                       <YAxis
-                        stroke="#64748b"
+                        stroke={st.chart.axisStroke}
                         fontSize={11}
                         tickFormatter={(val) => `${Number(val).toFixed(0)} ms`}
                       />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: "#0e1117",
-                          borderColor: "rgba(255,255,255,0.12)",
+                          backgroundColor: st.chart.tooltipBg,
+                          borderColor: st.chart.tooltipBorder,
+                          color: st.chart.tooltipText,
                           borderRadius: "8px",
                           fontSize: "11px",
                           fontFamily: "monospace",
@@ -1033,7 +1217,7 @@ export function RaceArenaStudio() {
                           type="monotone"
                           dataKey="quicksort_ms"
                           name="Quick Sort"
-                          stroke="#e6b333"
+                          stroke={st.chart.seriesGold}
                           strokeWidth={2}
                           dot={{ r: 3 }}
                         />
@@ -1042,7 +1226,7 @@ export function RaceArenaStudio() {
                         type="monotone"
                         dataKey="heapsort_ms"
                         name="Heap Sort"
-                        stroke="#4fd1c5"
+                        stroke={st.chart.seriesBlue}
                         strokeWidth={2}
                         dot={{ r: 3 }}
                       />
@@ -1050,7 +1234,7 @@ export function RaceArenaStudio() {
                         type="monotone"
                         dataKey="mergesort_ms"
                         name="Merge Sort"
-                        stroke="#9c7ab8"
+                        stroke={st.chart.seriesViolet}
                         strokeWidth={2}
                         dot={{ r: 3 }}
                       />
@@ -1061,7 +1245,7 @@ export function RaceArenaStudio() {
                           type="monotone"
                           dataKey="insertionsort_ms"
                           name="Insertion Sort"
-                          stroke="#d95f43"
+                          stroke={st.chart.seriesCoral}
                           strokeWidth={2}
                           dot={{ r: 3 }}
                         />
@@ -1078,14 +1262,14 @@ export function RaceArenaStudio() {
                     {
                       id: "quicksort",
                       label: "Quick Sort",
-                      colorClass: "text-[#e6b333]",
+                      colorClass: st.pointerPivotClass,
                       ms: lastPoint.quicksort_ms,
                       ops: lastPoint.quicksort_ops,
                     },
                     {
                       id: "heapsort",
                       label: "Heap Sort",
-                      colorClass: "text-[#4fd1c5]",
+                      colorClass: st.sortedTextClass,
                       ms: lastPoint.heapsort_ms,
                       ops: lastPoint.heapsort_ops,
                     },

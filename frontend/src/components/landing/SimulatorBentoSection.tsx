@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, GitFork, Layers, Shuffle, Swords } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpRight, GitFork, Layers, Shuffle, Split, Swords } from "lucide-react";
 import { FiberTreeBanner } from "@/components/landing/FiberTreeBanner";
 
 const SIMULATORS = [
@@ -27,7 +27,31 @@ const SIMULATORS = [
     complexity: "Build: O(n) · Worst-Case Guarantee: O(n log n)",
     status: "Ready",
     icon: GitFork,
-    highlights: ["Synchronized Tree & Array", "Live Insert Key", "Never Hits O(n²)"],
+    highlights: ["Synchronized Tree & Array", "Bar Linkage Arrows", "Never Hits O(n²)"],
+  },
+  {
+    id: "mergesort",
+    href: "/simulator/mergesort",
+    tag: "DIVIDE & MERGE SORT",
+    title: "Merge Sort Studio",
+    subtitle:
+      "Follow symmetric halving down to single elements and watch sorted runs weave back together smoothly in guaranteed O(n log n).",
+    complexity: "Best / Avg / Worst: O(n log n) · Stable",
+    status: "Ready",
+    icon: Split,
+    highlights: ["Divide & Merge Tree", "Stable Equal Keys", "Upload CSV / JSON"],
+  },
+  {
+    id: "insertionsort",
+    href: "/simulator/insertionsort",
+    tag: "PREFIX INSERTION SORT",
+    title: "Insertion Sort Studio",
+    subtitle:
+      "See each incoming key lift and shift left into the growing sorted prefix—blazingly fast O(n) on nearly sorted lists, O(n²) on reversed data.",
+    complexity: "Best: O(n) · Avg / Worst: O(n²)",
+    status: "Ready",
+    icon: ArrowDownWideNarrow,
+    highlights: ["Sorted Prefix Divider", "O(n) Nearly Sorted Demo", "In-Place O(1) Space"],
   },
   {
     id: "shuffle",
@@ -44,14 +68,14 @@ const SIMULATORS = [
   {
     id: "arena",
     href: "/arena",
-    tag: "SIDE-BY-SIDE COMPARISON",
+    tag: "MULTI-WAY COMPARISON",
     title: "Algorithm Race Arena",
     subtitle:
-      "Run Quick Sort and Heap Sort on the exact same input at the same time to compare comparisons, swaps, and real compute time.",
-    complexity: "Live Stage & Speed Diff",
+      "Race 2 to 4 sorting algorithms simultaneously on the exact same dataset with per-lane Tree or Bar views, live scoreboards, and 100k benchmarks.",
+    complexity: "Up to 4 Lanes · Tree & Bar Diff",
     status: "Ready",
     icon: Swords,
-    highlights: ["Same Data, Two Sorts", "Worst-Case Showdown", "Speed Growth Curves"],
+    highlights: ["2–4 Simultaneous Sorts", "Per-Lane Tree Views", "1k–100k Benchmark"],
   },
 ];
 
@@ -63,7 +87,7 @@ export function SimulatorBentoSection() {
   return (
     <section
       id="simulators"
-      className="relative scroll-mt-20 border-t border-white/8 bg-[#07090d] pt-24 pb-24 sm:pt-28 sm:pb-28"
+      className="relative scroll-mt-20 border-t border-white/8 bg-transparent pt-24 pb-24 sm:pt-28 sm:pb-28"
     >
       <div className="mx-auto max-w-6xl space-y-10 px-4 sm:px-6">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -84,14 +108,14 @@ export function SimulatorBentoSection() {
         <FiberTreeBanner />
 
         {/* Quiet, matte flat-bordered simulator cards (no shine, no glare, no neon) */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {SIMULATORS.map((sim) => {
             const Icon = sim.icon;
             return (
               <Link
                 key={sim.id}
                 href={sim.href}
-                className="group flex flex-col justify-between rounded-xl border border-white/10 bg-[#0d1016] p-6 transition-colors duration-200 hover:border-white/25 hover:bg-[#11151d]"
+                className="glass-panel group flex flex-col justify-between rounded-xl p-6 transition-all duration-200 hover:border-[#5ea4ff]/40"
               >
                 <div>
                   <div className="flex items-center justify-between gap-3">

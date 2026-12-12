@@ -70,9 +70,9 @@ export const HEAP_INSERT_MIN_CODE = [
 export const HEAPSORT_PRESETS: DatasetPreset[] = [
   {
     id: "heap-slide-18",
-    label: "Textbook Slide 18 (11 Items)",
-    shortTag: "Slide 18 (11)",
-    sourceNote: "Dr. A. Sattar Heap Sort PDF Page 18 exact example",
+    label: "Classic Heap Example (11 Items)",
+    shortTag: "Classic (11)",
+    sourceNote: "Balanced 11-key heap build & extraction example",
     dataType: "integer",
     items: [7, 20, 10, 18, 11, 15, 14, 25, 12, 9, 16],
   },
@@ -121,9 +121,9 @@ export const HEAPSORT_PRESETS: DatasetPreset[] = [
   },
   {
     id: "heap-slide-33-47",
-    label: "PDF Slide 33 Large Heap (47 Items)",
+    label: "Large Heap (47 Items)",
     shortTag: "47-Node Heap",
-    sourceNote: "Dr. A. Sattar Heap Sort PDF Page 33 — 6-level scalable binary tree",
+    sourceNote: "6-level scalable binary tree example",
     dataType: "integer",
     items: [
       54, 21, 88, 13, 67, 39, 92, 7, 45, 73, 18, 61, 29, 84, 5,

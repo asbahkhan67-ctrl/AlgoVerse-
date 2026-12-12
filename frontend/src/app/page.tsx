@@ -6,7 +6,7 @@ import { LightBeamFooter } from "@/components/layout/LightBeamFooter";
 
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-[#030508]">
+    <div className="flex min-h-screen flex-col bg-transparent">
       <HeroSection />
       <SimulatorBentoSection />
       <HowItWorksPipelineSection />

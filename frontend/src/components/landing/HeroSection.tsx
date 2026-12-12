@@ -9,6 +9,7 @@ export function HeroSection() {
   return (
     <section
       id="hero"
+      data-preserve-dark="true"
       className="relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#020408] pt-24 pb-24"
     >
       {/* Razor-sharp fiber-optic canopy backdrop (Live hero_1.mp4 inspired) */}
@@ -118,7 +119,7 @@ export function HeroSection() {
             <div className="font-mono text-[10px] uppercase tracking-widest text-slate-500">
               Heap Sort · Worst-Case Guarantee
             </div>
-            <div className="mt-1 font-mono text-sm font-medium text-[#4fd1c5] tabular-nums">
+            <div className="mt-1 font-mono text-sm font-medium text-[#5ea4ff] tabular-nums">
               Always O(n log n)
             </div>
           </div>

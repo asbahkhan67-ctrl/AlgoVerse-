@@ -166,7 +166,10 @@ export function FiberTreeBanner() {
   }, []);
 
   return (
-    <div className="relative h-48 w-full overflow-hidden rounded-xl border border-white/8 bg-[#090c11] sm:h-56">
+    <div
+      data-preserve-dark="true"
+      className="relative h-48 w-full overflow-hidden rounded-xl border border-white/10 bg-[#090c11] shadow-[0_14px_36px_rgba(0,0,0,0.35)] sm:h-56"
+    >
       <canvas
         ref={canvasRef}
         role="img"

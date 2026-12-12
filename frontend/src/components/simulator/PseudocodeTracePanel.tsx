@@ -71,7 +71,7 @@ export function PseudocodeTracePanel({
       <div className="grid grid-cols-3 gap-2 font-mono text-xs">
         <div className="rounded-lg border border-white/8 bg-[#14161b] px-2.5 py-2">
           <div className="text-[10px] text-slate-500">Left (i)</div>
-          <div className="mt-0.5 font-semibold text-[#4fd1c5]">{pointers?.i ?? "—"}</div>
+          <div className="mt-0.5 font-semibold text-[#5ea4ff]">{pointers?.i ?? "—"}</div>
         </div>
         <div className="rounded-lg border border-white/8 bg-[#14161b] px-2.5 py-2">
           <div className="text-[10px] text-slate-500">Right (j)</div>

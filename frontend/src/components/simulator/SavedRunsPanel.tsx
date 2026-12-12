@@ -74,14 +74,14 @@ export function SaveRunAndHistoryButtons({
         className={cn(
           "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40",
           justSaved
-            ? "border-[#4fd1c5]/50 bg-[#122022] text-[#8ae6dc]"
+            ? "border-[#5ea4ff]/50 bg-[#162238] text-[#93c5fd]"
             : "border-white/12 bg-[#141821] text-slate-200 hover:border-white/30 hover:text-white"
         )}
       >
         {saving ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : justSaved ? (
-          <Check className="h-3.5 w-3.5 text-[#4fd1c5]" />
+          <Check className="h-3.5 w-3.5 text-[#5ea4ff]" />
         ) : (
           <BookmarkPlus className="h-3.5 w-3.5" />
         )}
@@ -192,7 +192,7 @@ export function SavedRunsHistoryList({
                     <button
                       type="button"
                       onClick={() => onLoadRun(saved)}
-                      className="h-7 cursor-pointer rounded border border-[#4fd1c5]/35 bg-[#122022] px-2.5 font-mono text-[10px] font-medium text-[#8ae6dc] hover:border-[#4fd1c5] hover:text-white"
+                      className="h-7 cursor-pointer rounded border border-[#5ea4ff]/35 bg-[#162238] px-2.5 font-mono text-[10px] font-medium text-[#93c5fd] hover:border-[#5ea4ff] hover:text-white"
                     >
                       Load
                     </button>

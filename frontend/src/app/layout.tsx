@@ -21,10 +21,12 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600", "700"],
 });
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("algoverse_theme");if(t==="light"){var r=document.documentElement;r.classList.remove("dark");r.classList.add("light");r.dataset.theme="light";r.style.colorScheme="light";}}catch(e){}})();`;
+
 export const metadata: Metadata = {
   title: "AlgoVerse 3D — Precision Algorithm Visualization & Complexity Lab",
   description:
-    "Interactive 3D visualizations of Quick Sort (Hoare Partitioning), Binary Heap Sort, Fisher-Yates Shuffling, and real-time stage & complexity profiling.",
+    "Interactive 3D visualizations of Quick Sort (Hoare Partitioning), Binary Heap Sort, Merge Sort, Insertion Sort, and real-time stage & complexity profiling.",
 };
 
 export default function RootLayout({
@@ -35,9 +37,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
       className={`dark ${spaceGrotesk.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground selection:bg-primary/25 selection:text-primary">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="theme-backdrop min-h-full bg-background text-foreground selection:bg-[#5ea4ff]/25 selection:text-foreground">
         <AppShell>{children}</AppShell>
       </body>
     </html>

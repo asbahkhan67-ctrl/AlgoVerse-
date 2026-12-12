@@ -5,7 +5,7 @@ export default function QuickSortSimulatorPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#030508] font-mono text-xs text-cyan-400">
+        <div className="theme-backdrop flex min-h-screen items-center justify-center font-mono text-xs text-[#5ea4ff]">
           Loading Quick Sort 3D Studio...
         </div>
       }

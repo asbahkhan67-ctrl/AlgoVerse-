@@ -14,12 +14,15 @@ import {
   Loader2,
   Lock,
   Mail,
+  Moon,
+  Sun,
   User,
 } from "lucide-react";
 import { BrandCubeLogo } from "@/components/ui/BrandCubeLogo";
 import { OpticalFiberSplit3D } from "@/components/scene3d/OpticalFiberSplit3D";
 import { ApiError, loginUser, signupUser } from "@/lib/api";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useThemeStore } from "@/store/useThemeStore";
 
 interface SplitAuthViewProps {
   initialMode: "login" | "signup";
@@ -35,6 +38,9 @@ interface SplitAuthViewProps {
 export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
+  const theme = useThemeStore((s) => s.theme);
+  const toggleTheme = useThemeStore((s) => s.toggleTheme);
+  const isLight = theme === "light";
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -101,7 +107,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-[#020408] px-4 py-20 sm:px-6 lg:px-8">
+    <div className="theme-backdrop relative flex min-h-screen items-center justify-center px-4 py-20 sm:px-6 lg:px-8">
       {/* Subtle hairline architectural grid backdrop */}
       <div aria-hidden="true" className="bg-hairline-grid pointer-events-none absolute inset-0 opacity-60" />
 
@@ -109,17 +115,39 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
         <div className="mb-5 flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/12 bg-[#090d14] px-3.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-cyan-400/40 hover:text-white"
+            className="glass-subtle inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-blue-400/45 hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to AlgoVerse
           </Link>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isLight ? "Switch to Dark Mode" : "Switch to Light Mode"}
+            className="glass-subtle inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 font-mono text-[11px] text-slate-300 transition-colors hover:border-blue-400/45 hover:text-white"
+          >
+            {isLight ? (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#2563eb]" />
+                Light Glass
+              </>
+            ) : (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#e6b333]" />
+                Dark Glass
+              </>
+            )}
+          </button>
         </div>
 
-        <div className="relative grid overflow-hidden rounded-2xl border border-white/10 bg-[#0b0d12] shadow-[0_24px_72px_rgba(0,0,0,0.75)] md:grid-cols-12">
+        <div className="glass-panel relative grid overflow-hidden rounded-2xl md:grid-cols-12">
 
-          {/* LEFT VISUAL PANEL: Sharp Optical Fiber Data Streams (SomeWhere_1.mp4) */}
-          <div className="relative hidden min-h-[560px] flex-col justify-between overflow-hidden border-r border-white/10 bg-[#020408] p-7 md:col-span-6 md:flex lg:p-8">
+          {/* LEFT VISUAL PANEL: Sharp Optical Fiber Data Streams */}
+          <div
+            data-preserve-dark="true"
+            className="relative hidden min-h-[560px] flex-col justify-between overflow-hidden border-r border-white/10 bg-[#020408] p-7 md:col-span-6 md:flex lg:p-8"
+          >
             <div className="absolute inset-0">
               <OpticalFiberSplit3D />
             </div>
@@ -196,7 +224,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                     {!isSignup && (
                       <motion.span
                         layoutId="auth-tab-underline"
-                        className="absolute -bottom-[11px] inset-x-0 h-[2px] bg-cyan-400"
+                        className="absolute -bottom-[11px] inset-x-0 h-[2px] bg-[#5ea4ff]"
                       />
                     )}
                   </button>
@@ -217,7 +245,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                     {isSignup && (
                       <motion.span
                         layoutId="auth-tab-underline"
-                        className="absolute -bottom-[11px] inset-x-0 h-[2px] bg-cyan-400"
+                        className="absolute -bottom-[11px] inset-x-0 h-[2px] bg-[#5ea4ff]"
                       />
                     )}
                   </button>
@@ -288,7 +316,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Ada Lovelace"
-                        className="h-11 w-full rounded-lg border border-white/12 bg-[#0d1119] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition-colors focus:border-cyan-400"
+                        className="h-11 w-full rounded-lg border border-white/12 bg-[#0d1119] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition-colors focus:border-blue-500"
                       />
                     </div>
                   </div>
@@ -307,7 +335,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="h-11 w-full rounded-lg border border-white/12 bg-[#0d1119] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition-colors focus:border-cyan-400"
+                      className="h-11 w-full rounded-lg border border-white/12 bg-[#0d1119] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition-colors focus:border-blue-500"
                     />
                   </div>
                 </div>
@@ -324,7 +352,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                           setErrorMessage(null);
                           setStatusMessage("Use your registered password or switch to Join to create a new local account.");
                         }}
-                        className="cursor-pointer text-xs text-cyan-400 hover:underline"
+                        className="cursor-pointer text-xs text-[#5ea4ff] hover:underline"
                       >
                         Forgot password?
                       </button>
@@ -340,7 +368,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={isSignup ? "At least 6 characters" : "Enter your password"}
-                      className="h-11 w-full rounded-lg border border-white/12 bg-[#0d1119] pl-10 pr-10 text-sm text-white placeholder:text-slate-500 outline-none transition-colors focus:border-cyan-400"
+                      className="h-11 w-full rounded-lg border border-white/12 bg-[#0d1119] pl-10 pr-10 text-sm text-white placeholder:text-slate-500 outline-none transition-colors focus:border-blue-500"
                     />
                     <button
                       type="button"
@@ -356,7 +384,8 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="mt-2 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-white text-sm font-semibold text-slate-950 transition-all hover:bg-cyan-300 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                  data-keep-white={isLight ? "true" : undefined}
+                  className="mt-2 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-white text-sm font-semibold text-slate-950 transition-all hover:bg-blue-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
                     <>
@@ -385,9 +414,9 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
               {statusMessage && (
                 <div
                   role="status"
-                  className="mt-4 flex items-center gap-2 rounded-lg border border-cyan-400/25 bg-cyan-950/35 px-3.5 py-2.5 text-xs text-cyan-200"
+                  className="mt-4 flex items-center gap-2 rounded-lg border border-blue-500/25 bg-blue-500/10 px-3.5 py-2.5 text-xs text-[#93c5fd]"
                 >
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-400" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#5ea4ff]" />
                   <span>{statusMessage}</span>
                 </div>
               )}
@@ -401,7 +430,7 @@ export function SplitAuthView({ initialMode }: SplitAuthViewProps) {
                     setErrorMessage(null);
                     setStatusMessage(null);
                   }}
-                  className="cursor-pointer font-semibold text-white hover:text-cyan-300"
+                  className="cursor-pointer font-semibold text-white hover:text-[#5ea4ff]"
                 >
                   {isSignup ? "Log in" : "Sign up"}
                 </button>
